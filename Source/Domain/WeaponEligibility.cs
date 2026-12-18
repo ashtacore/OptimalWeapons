@@ -4,6 +4,7 @@ public static class WeaponEligibility
 {
     public static bool CanPawnUseWeapon(PawnSnapshot pawn, WeaponSnapshot weapon, AssignmentConfig config) =>
         pawn.IsCapableOfViolence && pawn.CanEquipWeapons
+        && !(pawn.UnreachableWeaponIds?.Contains(weapon.WeaponId) ?? false)
         && !(weapon.Kind == WeaponKind.Ranged && config.ZeroSightForcesMelee
             && pawn.PermanentSightCapacity <= 0.001f && pawn.RoleOverride != PawnRoleOverride.ForceRanged)
         && (weapon.BiocodedPawnId is null || weapon.BiocodedPawnId == pawn.PawnId)

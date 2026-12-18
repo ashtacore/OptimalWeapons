@@ -62,7 +62,7 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
         var store = OptimalWeaponsGameComponent.Current;
         var pawns = new List<PawnSnapshot>();
         var scannedPawnIds = new HashSet<int>();
-        var eligiblePickupPawns = new List<Pawn>();
+        var eligiblePickupPawns = new List<(Pawn Pawn, int SnapshotIndex)>();
         var weapons = new List<WeaponSnapshot>();
         var weaponLookup = new Dictionary<int, ThingWithComps>();
 
@@ -74,12 +74,7 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
             foreach (var pawn in map.mapPawns.SlavesOfColonySpawned)
                 ScanPawn(pawn);
         }
-        foreach (var thing in map.listerThings.ThingsInGroup(ThingRequestGroup.Weapon))
-        {
-            if (thing is ThingWithComps weapon && IsUnequippedCandidate(weapon)
-                && WeaponFilter.IsSpawnedAndAllowed(weapon, map) && CanAnyPawnReach(weapon))
-                ScanWeapon(weapon);
-        }
+        ScanSpawnedWeapons();
 
         var assignments = WeaponMatcher.MatchWeapons(pawns, weapons, config, tick);
         var actions = SwapPlanner.PlanNextActions(pawns, weapons, assignments, config);
@@ -104,12 +99,12 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
             }
 
             var snapshot = SnapshotMapper.MapPawn(pawn, store);
-            pawns.Add(snapshot);
             if (snapshot.IsCapableOfViolence && snapshot.CanEquipWeapons
                 && snapshot.RoleOverride is not (PawnRoleOverride.Ignore or PawnRoleOverride.LockCurrent))
             {
-                eligiblePickupPawns.Add(pawn);
+                eligiblePickupPawns.Add((pawn, pawns.Count));
             }
+            pawns.Add(snapshot);
             if (pawn.equipment?.Primary is ThingWithComps primary && WeaponFilter.IsCandidateWeapon(primary))
                 ScanWeapon(primary);
             if (pawn.inventory is { } inventory)
@@ -128,15 +123,45 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
             && !(config.ExcludeImprovisedWeapons && WeaponFilter.IsImprovisedWeapon(weapon))
             && !(config.ExcludeExplosivesAndUtility && WeaponFilter.IsExplosiveOrUtility(weapon));
 
-        bool CanAnyPawnReach(ThingWithComps weapon)
+        void ScanSpawnedWeapons()
         {
-            // CanReach uses RimWorld's traversal-aware region cache, including touch destinations.
-            foreach (var pawn in eligiblePickupPawns)
+            int pickupPawnCount = eligiblePickupPawns.Count;
+            if (pickupPawnCount == 0)
+                return;
+
+            var unreachableByPawn = new HashSet<int>?[pickupPawnCount];
+            var unreachablePawnIndices = new List<int>();
+            foreach (var thing in map.listerThings.ThingsInGroup(ThingRequestGroup.Weapon))
             {
-                if (pawn.CanReach(weapon, PathEndMode.ClosestTouch, Danger.Some))
-                    return true;
+                if (thing is not ThingWithComps weapon || !IsUnequippedCandidate(weapon)
+                    || !WeaponFilter.IsSpawnedAndAllowed(weapon, map))
+                {
+                    continue;
+                }
+
+                unreachablePawnIndices.Clear();
+                // CanReach uses RimWorld's traversal-aware region cache, including touch destinations.
+                for (int i = 0; i < pickupPawnCount; i++)
+                {
+                    if (!eligiblePickupPawns[i].Pawn.CanReach(weapon, PathEndMode.ClosestTouch, Danger.Some))
+                        unreachablePawnIndices.Add(i);
+                }
+                if (unreachablePawnIndices.Count == pickupPawnCount)
+                    continue;
+
+                ScanWeapon(weapon);
+                foreach (int i in unreachablePawnIndices)
+                    (unreachableByPawn[i] ??= new HashSet<int>()).Add(weapon.thingIDNumber);
             }
-            return false;
+
+            for (int i = 0; i < pickupPawnCount; i++)
+            {
+                if (unreachableByPawn[i] is not { } unreachable)
+                    continue;
+
+                int snapshotIndex = eligiblePickupPawns[i].SnapshotIndex;
+                pawns[snapshotIndex] = pawns[snapshotIndex] with { UnreachableWeaponIds = unreachable };
+            }
         }
 
         void ScanWeapon(ThingWithComps weapon)

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace OptimalWeapons.Domain;
 
 public sealed record PawnSnapshot(
@@ -21,4 +23,5 @@ public sealed record PawnSnapshot(
     int? EquippedWeaponId = null,
     WeaponKind? EquippedWeaponKind = null,
     int LastSwapTick = int.MinValue,
-    bool HasBondedPersonaWeapon = false);
+    bool HasBondedPersonaWeapon = false,
+    IReadOnlySet<int>? UnreachableWeaponIds = null);

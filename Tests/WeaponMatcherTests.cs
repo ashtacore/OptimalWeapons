@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using OptimalWeapons.Domain;
 using static OptimalWeapons.Tests.TestRunner;
 
@@ -139,6 +140,18 @@ internal static class WeaponMatcherTests
         var alreadyEquipped = owner with { EquippedWeaponId = 1, EquippedWeaponKind = WeaponKind.Melee };
         var retained = WeaponMatcher.MatchWeapons([alreadyEquipped], [persona], defaults, 0);
         AssertAssignment(retained[0], 1, WeaponAssignmentStatus.Unchanged);
+    }
+
+    public static void AssignsWeaponToPawnWhoCanReachIt()
+    {
+        var weapon = Blade(1, 20);
+        var stronger = Fighter(1, 20) with { UnreachableWeaponIds = new HashSet<int> { weapon.WeaponId } };
+        var weaker = Fighter(2, 5);
+
+        var result = WeaponMatcher.MatchWeapons([stronger, weaker], [weapon], AssignmentConfig.Defaults, 0);
+
+        AssertAssignment(result[0], null, WeaponAssignmentStatus.NoEligibleWeapon);
+        AssertAssignment(result[1], weapon.WeaponId, WeaponAssignmentStatus.EquipUnarmed);
     }
 
     public static void ExistingPersonaBondBlocksSecondUnbondedPersona()

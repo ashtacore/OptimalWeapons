@@ -72,7 +72,7 @@ public static class WeaponFilter
         var persona = weapon.GetComp<CompBladelinkWeapon>();
         return persona == null ? (null, false)
             : persona.CodedPawn is Pawn owner ? (owner.thingIDNumber, false)
-            : (null, true);
+            : (null, !persona.Biocoded && persona.Biocodable && persona.Props.biocodeOnEquip);
     }
 
     public static bool IsSpawnedAndAllowed(ThingWithComps weapon, Map map) =>

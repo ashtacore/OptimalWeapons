@@ -1,4 +1,5 @@
 using HarmonyLib;
+using RimWorld;
 using Verse;
 
 namespace OptimalWeapons.RimWorldIntegration;
@@ -53,5 +54,30 @@ internal static class ScannerInvalidationPatches
     private static class HediffChanged
     {
         private static void Postfix(Pawn ___pawn) => MarkColonistMapDirty(___pawn);
+    }
+
+    [HarmonyPatch(typeof(Pawn), nameof(Pawn.SetFaction), typeof(Faction), typeof(Pawn))]
+    private static class FactionChanged
+    {
+        private static void Prefix(Pawn __instance, out Faction? __state) => __state = __instance.Faction;
+
+        private static void Postfix(Pawn __instance, Faction? __state, bool __runOriginal)
+        {
+            if (!__runOriginal || __instance.Map is not { } map || __instance.Faction == __state)
+                return;
+
+            if (Faction.OfPlayer is { } player && (__state == player || __instance.Faction == player))
+                MarkDirty(map);
+        }
+    }
+
+    [HarmonyPatch(typeof(Pawn_HealthTracker), "MakeDowned", typeof(DamageInfo?), typeof(Hediff))]
+    private static class PawnDowned
+    {
+        private static void Postfix(Pawn ___pawn, bool __runOriginal)
+        {
+            if (__runOriginal && ___pawn.IsColonist)
+                MarkDirty(___pawn.Map);
+        }
     }
 }
