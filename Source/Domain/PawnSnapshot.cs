@@ -20,4 +20,5 @@ public sealed record PawnSnapshot(
     PawnRoleOverride RoleOverride = PawnRoleOverride.Auto,
     int? EquippedWeaponId = null,
     WeaponKind? EquippedWeaponKind = null,
-    int LastSwapTick = int.MinValue);
+    int LastSwapTick = int.MinValue,
+    bool HasBondedPersonaWeapon = false);

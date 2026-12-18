@@ -29,6 +29,9 @@ public static class SnapshotMapper
         // EquipmentUtility.CanEquip requires a concrete item. Item-specific checks belong at execution.
         bool canEquip = pawn.equipment != null
             && (DevelopmentalStage.Child | DevelopmentalStage.Adult).Has(pawn.DevelopmentalStage);
+        // RimWorld records the bond on the tracker even when the weapon is unequipped.
+        bool hasBondedPersona = pawn.equipment?.bondedWeapon is ThingWithComps { Destroyed: false } bonded
+            && WeaponFilter.GetPersonaStatus(bonded).BondedPawnId == pawnId;
 
         return new PawnSnapshot(
             pawnId,
@@ -40,7 +43,8 @@ public static class SnapshotMapper
             ShootingPassion: MapPassion(shooting?.passion),
             MeleeSkill: melee?.Level ?? 0,
             MeleePassion: MapPassion(melee?.passion),
-            ShootingAccuracyStat: pawn.GetStatValue(StatDefOf.ShootingAccuracyPawn),
+            // The matcher computes accuracy from skill, permanent sight, and traits.
+            ShootingAccuracyStat: 1f,
             IsBrawler: traits?.HasTrait(TraitDefOf.Brawler) == true,
             IsTriggerHappy: traits?.HasTrait(SnapshotTraitDefOf.ShootingAccuracy, -1) == true,
             IsCarefulShooter: traits?.HasTrait(SnapshotTraitDefOf.ShootingAccuracy, 1) == true,
@@ -50,7 +54,8 @@ public static class SnapshotMapper
             RoleOverride: store?.GetRoleOverride(pawnId) ?? PawnRoleOverride.Auto,
             EquippedWeaponId: primary?.thingIDNumber,
             EquippedWeaponKind: primary == null ? null : WeaponFilter.GetWeaponKind(primary),
-            LastSwapTick: store?.GetLastSwapTick(pawnId) ?? int.MinValue);
+            LastSwapTick: store?.GetLastSwapTick(pawnId) ?? int.MinValue,
+            HasBondedPersonaWeapon: hasBondedPersona);
     }
 
     private static PassionLevel MapPassion(Passion? passion) => passion switch

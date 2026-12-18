@@ -141,6 +141,26 @@ internal static class WeaponMatcherTests
         AssertAssignment(retained[0], 1, WeaponAssignmentStatus.Unchanged);
     }
 
+    public static void ExistingPersonaBondBlocksSecondUnbondedPersona()
+    {
+        var bonded = Fighter(1, 12) with { HasBondedPersonaWeapon = true };
+        var persona = Blade(1, 40) with { IsUnbondedPersona = true };
+        var ordinary = Blade(2, 10);
+        var config = AssignmentConfig.Defaults with { AllowUnbondedPersona = true };
+
+        var optedIn = WeaponMatcher.MatchWeapons([bonded with { HasBondedPersonaWeapon = false }],
+            [ordinary, persona], config, 0);
+        AssertAssignment(optedIn[0], persona.WeaponId, WeaponAssignmentStatus.EquipUnarmed);
+
+        var blocked = WeaponMatcher.MatchWeapons([bonded], [ordinary, persona], config, 0);
+        AssertAssignment(blocked[0], ordinary.WeaponId, WeaponAssignmentStatus.EquipUnarmed);
+
+        var alreadyEquipped = bonded with { EquippedWeaponId = persona.WeaponId, EquippedWeaponKind = WeaponKind.Melee };
+        var retained = WeaponMatcher.MatchWeapons([alreadyEquipped],
+            [ordinary, persona with { Location = WeaponLocationKind.Equipped, OwnerPawnId = bonded.PawnId }], config, 0);
+        AssertAssignment(retained[0], persona.WeaponId, WeaponAssignmentStatus.Unchanged);
+    }
+
     public static void ZeroSightBlocksRangedFallbackUnlessForced()
     {
         var blind = Shooter(1, 20) with { PermanentSightCapacity = 0f, RoleOverride = PawnRoleOverride.Auto };

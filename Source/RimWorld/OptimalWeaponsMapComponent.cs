@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using OptimalWeapons.Domain;
 using RimWorld;
 using Verse;
+using Verse.AI;
 
 namespace OptimalWeapons.RimWorldIntegration;
 
@@ -61,6 +62,7 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
         var store = OptimalWeaponsGameComponent.Current;
         var pawns = new List<PawnSnapshot>();
         var scannedPawnIds = new HashSet<int>();
+        var eligiblePickupPawns = new List<Pawn>();
         var weapons = new List<WeaponSnapshot>();
         var weaponLookup = new Dictionary<int, ThingWithComps>();
 
@@ -74,7 +76,8 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
         }
         foreach (var thing in map.listerThings.ThingsInGroup(ThingRequestGroup.Weapon))
         {
-            if (thing is ThingWithComps weapon && WeaponFilter.IsSpawnedAndAllowed(weapon, map))
+            if (thing is ThingWithComps weapon && IsUnequippedCandidate(weapon)
+                && WeaponFilter.IsSpawnedAndAllowed(weapon, map) && CanAnyPawnReach(weapon))
                 ScanWeapon(weapon);
         }
 
@@ -100,22 +103,45 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
                 return;
             }
 
-            pawns.Add(SnapshotMapper.MapPawn(pawn, store));
-            if (pawn.equipment?.Primary is ThingWithComps primary)
+            var snapshot = SnapshotMapper.MapPawn(pawn, store);
+            pawns.Add(snapshot);
+            if (snapshot.IsCapableOfViolence && snapshot.CanEquipWeapons
+                && snapshot.RoleOverride is not (PawnRoleOverride.Ignore or PawnRoleOverride.LockCurrent))
+            {
+                eligiblePickupPawns.Add(pawn);
+            }
+            if (pawn.equipment?.Primary is ThingWithComps primary && WeaponFilter.IsCandidateWeapon(primary))
                 ScanWeapon(primary);
             if (pawn.inventory is { } inventory)
             {
                 foreach (var thing in inventory.innerContainer)
                 {
-                    if (thing is ThingWithComps weapon && !weapon.IsForbidden(Faction.OfPlayer))
+                    if (thing is ThingWithComps weapon && IsUnequippedCandidate(weapon)
+                        && !weapon.IsForbidden(Faction.OfPlayer))
                         ScanWeapon(weapon);
                 }
             }
         }
 
+        bool IsUnequippedCandidate(ThingWithComps weapon) =>
+            WeaponFilter.IsCandidateWeapon(weapon)
+            && !(config.ExcludeImprovisedWeapons && WeaponFilter.IsImprovisedWeapon(weapon))
+            && !(config.ExcludeExplosivesAndUtility && WeaponFilter.IsExplosiveOrUtility(weapon));
+
+        bool CanAnyPawnReach(ThingWithComps weapon)
+        {
+            // CanReach uses RimWorld's traversal-aware region cache, including touch destinations.
+            foreach (var pawn in eligiblePickupPawns)
+            {
+                if (pawn.CanReach(weapon, PathEndMode.ClosestTouch, Danger.Some))
+                    return true;
+            }
+            return false;
+        }
+
         void ScanWeapon(ThingWithComps weapon)
         {
-            if (WeaponFilter.IsCandidateWeapon(weapon) && weaponLookup.TryAdd(weapon.thingIDNumber, weapon))
+            if (weaponLookup.TryAdd(weapon.thingIDNumber, weapon))
                 weapons.Add(SnapshotMapper.MapWeapon(weapon));
         }
     }

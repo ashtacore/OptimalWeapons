@@ -8,7 +8,8 @@ public static class WeaponEligibility
             && pawn.PermanentSightCapacity <= 0.001f && pawn.RoleOverride != PawnRoleOverride.ForceRanged)
         && (weapon.BiocodedPawnId is null || weapon.BiocodedPawnId == pawn.PawnId)
         && (weapon.BondedPawnId is null || weapon.BondedPawnId == pawn.PawnId)
-        && (!weapon.IsUnbondedPersona || config.AllowUnbondedPersona || pawn.EquippedWeaponId == weapon.WeaponId)
+        && (!weapon.IsUnbondedPersona || pawn.EquippedWeaponId == weapon.WeaponId
+            || (config.AllowUnbondedPersona && !pawn.HasBondedPersonaWeapon))
         && (!weapon.IsExplosiveOrUtility || !config.ExcludeExplosivesAndUtility)
         && (!weapon.IsImprovised || !config.ExcludeImprovisedWeapons);
 }
