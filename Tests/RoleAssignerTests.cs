@@ -113,7 +113,7 @@ internal static class RoleAssignerTests
     public static void RangedTargetRoundsUpOnlyForFractionalSlots()
     {
         var config = AssignmentConfig.Defaults with { MinMeleeCount = 1 };
-        foreach (var (size, ratio, rangedCount) in new[] { (25, 0.6f, 15), (10, 0.7f, 7), (10, 0.3f, 3), (5, 0.75f, 4) })
+        foreach (var (size, ratio, rangedCount) in new[] { (25, 0.6f, 15), (50, 0.6f, 30), (100, 0.7f, 70), (10, 0.7f, 7), (10, 0.3f, 3), (5, 0.75f, 4) })
         {
             var pawns = Enumerable.Range(1, size).Select(id => new PawnSnapshot(id, $"Colonist {id}")).ToArray();
             var assignments = RoleAssigner.AssignRoles(pawns, config with { TargetRangedRatio = ratio });

@@ -52,9 +52,9 @@ public static class RoleAssigner
 
         int minMelee = Math.Min(eligibleCount, eligibleCount <= 3 ? config.SmallColonyMinMeleeCount : config.MinMeleeCount);
         int maxRanged = eligibleCount - minMelee;
-        // Allow for float representation error near a whole-number ranged target.
-        double roundedRanged = Math.Ceiling(eligibleCount * (double)config.TargetRangedRatio - 1e-6);
-        int targetRanged = (int)Math.Clamp(roundedRanged, 0, maxRanged);
+        // Convert the normalized float ratio to decimal so exact decimal targets (e.g., 0.6f) never over-round.
+        int roundedRanged = (int)Math.Ceiling(eligibleCount * (decimal)config.TargetRangedRatio);
+        int targetRanged = Math.Clamp(roundedRanged, 0, maxRanged);
         int meleeDeficit = Math.Max(0, minMelee - assignedMelee);
         int rangedDeficit = Math.Max(0, targetRanged - assignedRanged);
 
