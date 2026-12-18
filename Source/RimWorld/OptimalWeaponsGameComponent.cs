@@ -18,6 +18,13 @@ public sealed class OptimalWeaponsGameComponent : GameComponent
     {
     }
 
+    public override void LoadedGame()
+    {
+        base.LoadedGame();
+        OptimalWeaponsMapComponent.OnSettingsChanged(
+            OptimalWeaponsMod.Settings?.ToDomainConfig() ?? AssignmentConfig.Defaults);
+    }
+
     public static OptimalWeaponsGameComponent? Current =>
         Verse.Current.Game?.GetComponent<OptimalWeaponsGameComponent>();
 
