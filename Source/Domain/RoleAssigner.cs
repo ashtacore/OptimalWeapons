@@ -43,7 +43,7 @@ public static class RoleAssigner
         if (unassigned.Count == 0)
             return assignments;
 
-        if (eligibleCount == 1)
+        if (eligibleCount == 1 && config.SingleColonistUsesBestCombat)
         {
             var (pawn, index) = unassigned[0];
             assignments[index] = new(pawn.PawnId, BestCombatRole(pawn), RoleAssignmentReason.SingleColonistBestCombat, true);
@@ -51,7 +51,10 @@ public static class RoleAssigner
         }
 
         int minMelee = Math.Min(eligibleCount, eligibleCount <= 3 ? config.SmallColonyMinMeleeCount : config.MinMeleeCount);
-        int targetRanged = (int)Math.Min(eligibleCount - minMelee, Math.Ceiling(eligibleCount * config.TargetRangedRatio));
+        int maxRanged = eligibleCount - minMelee;
+        // Allow for float representation error near a whole-number ranged target.
+        double roundedRanged = Math.Ceiling(eligibleCount * (double)config.TargetRangedRatio - 1e-6);
+        int targetRanged = (int)Math.Clamp(roundedRanged, 0, maxRanged);
         int meleeDeficit = Math.Max(0, minMelee - assignedMelee);
         int rangedDeficit = Math.Max(0, targetRanged - assignedRanged);
 

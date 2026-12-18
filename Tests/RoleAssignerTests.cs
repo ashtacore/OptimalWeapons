@@ -9,11 +9,14 @@ internal static class RoleAssignerTests
 {
     public static void ZeroSightPrecedesShootingPassion()
     {
-        PawnSnapshot[] pawns = [new(1, "Colonist", PermanentSightCapacity: 0.001f, ShootingPassion: PassionLevel.Major)];
+        foreach (float sight in new[] { 0f, 0.001f })
+        {
+            PawnSnapshot[] pawns = [new(1, "Colonist", PermanentSightCapacity: sight, ShootingPassion: PassionLevel.Major)];
 
-        Expect(RoleAssigner.AssignRoles(pawns, AssignmentConfig.Defaults)[0], 1, WeaponKind.Melee, ZeroSight);
-        Expect(RoleAssigner.AssignRoles(pawns, AssignmentConfig.Defaults with { ZeroSightForcesMelee = false })[0],
-            1, WeaponKind.Ranged, ShootingPassion);
+            Expect(RoleAssigner.AssignRoles(pawns, AssignmentConfig.Defaults)[0], 1, WeaponKind.Melee, ZeroSight);
+            Expect(RoleAssigner.AssignRoles(pawns, AssignmentConfig.Defaults with { ZeroSightForcesMelee = false })[0],
+                1, WeaponKind.Ranged, ShootingPassion);
+        }
     }
 
     public static void BrawlerPrecedesShootingPassion()
@@ -57,6 +60,22 @@ internal static class RoleAssignerTests
             Expect(RoleAssigner.AssignRoles([candidate], config)[0], 1, role, SingleColonistBestCombat);
     }
 
+    public static void SingleColonistUsesRatioRulesWhenBestCombatIsDisabled()
+    {
+        PawnSnapshot[] pawns = [new(1, "Shooter", ShootingSkill: 12, MeleeSkill: 2)];
+        var config = AssignmentConfig.Defaults with
+        {
+            SingleColonistUsesBestCombat = false,
+            SmallColonyMinMeleeCount = 0,
+        };
+
+        Expect(RoleAssigner.AssignRoles(pawns, config)[0], 1, WeaponKind.Ranged, RatioRanged);
+        Expect(RoleAssigner.AssignRoles(pawns, config with { SmallColonyMinMeleeCount = 2 })[0],
+            1, WeaponKind.Melee, RatioMinMelee);
+        Expect(RoleAssigner.AssignRoles(pawns, config with { TargetRangedRatio = 0f })[0],
+            1, WeaponKind.Melee, RatioMeleeFallback);
+    }
+
     public static void SmallColoniesReserveOneMeleeSlotForTheBestCandidate()
     {
         PawnSnapshot[] pawns =
@@ -88,6 +107,19 @@ internal static class RoleAssignerTests
             Expect(assignments[1], 2, WeaponKind.Melee, RatioMinMelee);
             TestRunner.Equal(rangedCount, assignments.Count(assignment => assignment.Reason == RatioRanged),
                 $"Ranged slots in a colony of {size}");
+        }
+    }
+
+    public static void RangedTargetRoundsUpOnlyForFractionalSlots()
+    {
+        var config = AssignmentConfig.Defaults with { MinMeleeCount = 1 };
+        foreach (var (size, ratio, rangedCount) in new[] { (25, 0.6f, 15), (10, 0.7f, 7), (10, 0.3f, 3), (5, 0.75f, 4) })
+        {
+            var pawns = Enumerable.Range(1, size).Select(id => new PawnSnapshot(id, $"Colonist {id}")).ToArray();
+            var assignments = RoleAssigner.AssignRoles(pawns, config with { TargetRangedRatio = ratio });
+
+            TestRunner.Equal(rangedCount, assignments.Count(assignment => assignment.AssignedRole == WeaponKind.Ranged),
+                $"Ranged colonists at ratio {ratio} in a colony of {size}");
         }
     }
 
