@@ -47,6 +47,25 @@ internal static class WeaponMatcherTests
         AssertShooterPairing(impaired, healthy);
     }
 
+    public static void PermanentSightWeightChangesAccuracyAndPairing()
+    {
+        var healthy = Shooter(1, 20);
+        var impaired = healthy with { PermanentSightCapacity = 0.75f };
+        var noWeight = AssignmentConfig.Defaults with { PermanentSightWeight = 0f };
+        var defaultWeight = AssignmentConfig.Defaults;
+        var doubleWeight = defaultWeight with { PermanentSightWeight = 2f };
+
+        Equal(WeaponMatcher.ComputeEffectiveShooterAccuracy(healthy, noWeight),
+            WeaponMatcher.ComputeEffectiveShooterAccuracy(impaired, noWeight), "Zero weight ignores permanent sight loss");
+        Equal(0.75f, WeaponMatcher.ComputeEffectiveShooterAccuracy(impaired, defaultWeight), "Default weight applies the sight penalty");
+        Equal(0.5f, WeaponMatcher.ComputeEffectiveShooterAccuracy(impaired, doubleWeight), "Double weight doubles the sight penalty");
+
+        var lowerSkill = Shooter(2, 17);
+        var assignments = WeaponMatcher.MatchWeapons([impaired, lowerSkill], [BurstWeapon, Sniper], noWeight, 0);
+        AssertAssignment(assignments[0], Sniper.WeaponId, WeaponAssignmentStatus.EquipUnarmed);
+        AssertAssignment(assignments[1], BurstWeapon.WeaponId, WeaponAssignmentStatus.EquipUnarmed);
+    }
+
     public static void ShooterTraitsChangePairing()
     {
         var triggerHappy = Shooter(1, 10) with { IsTriggerHappy = true };

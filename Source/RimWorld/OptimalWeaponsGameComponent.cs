@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using OptimalWeapons.Domain;
+using RimWorld;
 using Verse;
 using Verse.AI;
 
@@ -33,20 +34,57 @@ public sealed class OptimalWeaponsGameComponent : GameComponent
 
     internal void SetRoleOverride(Pawn pawn, PawnRoleOverride roleOverride)
     {
-        int pawnId = pawn.thingIDNumber;
-        SetRoleOverride(pawnId, roleOverride);
-        if (roleOverride is not (PawnRoleOverride.LockCurrent or PawnRoleOverride.Ignore)
-            || pawn.jobs is not { } tracker || !pendingEquips.TryGetValue(pawnId, out var pending))
-        {
+        SetRoleOverride(pawn.thingIDNumber, roleOverride);
+        if (roleOverride is PawnRoleOverride.LockCurrent or PawnRoleOverride.Ignore)
+            CancelWeaponJobs(pawn, config: null);
+    }
+
+    internal void CancelDisallowedJobs(Pawn pawn, AssignmentConfig config) => CancelWeaponJobs(pawn, config);
+
+    // A null config means the pawn's override blocks all automatic weapon jobs.
+    private void CancelWeaponJobs(Pawn pawn, AssignmentConfig? config)
+    {
+        if (pawn.jobs is not { } tracker)
             return;
+
+        pendingEquips.TryGetValue(pawn.thingIDNumber, out var pending);
+        if (tracker.jobQueue.Count > 0)
+            tracker.jobQueue.RemoveAll(pawn, ShouldCancel);
+        if (pawn.CurJob is { } current && ShouldCancel(current))
+        {
+            // End the walker first so its finish action can also end the waiter.
+            int currentJobId = current.loadID;
+            if (current.def == EquipJobDefOf.OptimalWeapons_WaitForWeaponSwap
+                && current.targetA.Thing is Pawn walker && walker.CurJob is { playerForced: false }
+                && WeaponSwapJob.IsPartnerJob(walker, EquipJobDefOf.OptimalWeapons_PairwiseSwap, pawn))
+            {
+                walker.jobs.EndCurrentJob(JobCondition.InterruptForced, startNewJob: false);
+            }
+
+            if (pawn.CurJob is { playerForced: false } remaining && remaining.loadID == currentJobId)
+                tracker.EndCurrentJob(JobCondition.InterruptForced, startNewJob: false);
         }
 
-        // Vanilla Equip jobs already on the way can finish without checking the new override.
-        // Cancel only the job dispatched by this mod and leave player orders in the queue.
-        tracker.jobQueue.RemoveAll(pawn, job => job.loadID == pending.JobId && !job.playerForced);
-        if (pawn.CurJob is { playerForced: false } current && current.loadID == pending.JobId)
-            tracker.EndCurrentJob(JobCondition.InterruptForced, startNewJob: false);
-        pendingEquips.Remove(pawnId);
+        if (pending != null)
+            HasPendingEquip(pawn, Find.TickManager.TicksGame);
+
+        bool ShouldCancel(Job job)
+        {
+            if (job.playerForced)
+                return false;
+
+            if (EquipGuard.IsSwapJob(job.def))
+            {
+                return config == null || job.targetB.Thing is not ThingWithComps { Destroyed: false } incoming
+                    || !WeaponEquipExecutor.CanReceiveSwapWeapon(pawn, incoming, config);
+            }
+
+            bool modEquip = job.def == EquipJobDefOf.OptimalWeapons_BoundedEquip
+                || job.def == EquipJobDefOf.OptimalWeapons_EquipFromInventory
+                || (job.def == JobDefOf.Equip && job.loadID == pending?.JobId);
+            return modEquip && (config == null || job.targetA.Thing is not ThingWithComps { Destroyed: false } weapon
+                || !WeaponEquipExecutor.CanEquip(pawn, weapon, config));
+        }
     }
 
     public int GetLastSwapTick(int pawnId) => lastSwapTicks.GetValueOrDefault(pawnId, int.MinValue);

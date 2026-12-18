@@ -17,6 +17,7 @@ public sealed record AssignmentConfig
     public int MinMeleeCount { get; init; } = 2;
     public int SmallColonyMinMeleeCount { get; init; } = 1;
     public float MinScoreImprovementRatio { get; init; } = 0.10f;
+    public float PermanentSightWeight { get; init; } = 1f;
     public int SwapCooldownTicks { get; init; } = 15000;
     public int MaxDetourCells { get; init; } = 12;
     public bool TriggerOnCleaning { get; init; } = true;
@@ -33,6 +34,10 @@ public sealed record AssignmentConfig
     public IReadOnlySet<string>? BlacklistedWeaponDefs { get; init; }
     public IReadOnlySet<string>? WhitelistedWeaponDefs { get; init; }
 
+    internal float NormalizedPermanentSightWeight => float.IsFinite(PermanentSightWeight)
+        ? Math.Clamp(PermanentSightWeight, 0f, 2f)
+        : Defaults.PermanentSightWeight;
+
     public AssignmentConfig Normalized() => this with
     {
         TargetRangedRatio = float.IsFinite(TargetRangedRatio)
@@ -43,6 +48,7 @@ public sealed record AssignmentConfig
         MinScoreImprovementRatio = float.IsFinite(MinScoreImprovementRatio)
             ? Math.Clamp(MinScoreImprovementRatio, 0f, 10f)
             : Defaults.MinScoreImprovementRatio,
+        PermanentSightWeight = NormalizedPermanentSightWeight,
         SwapCooldownTicks = Math.Max(SwapCooldownTicks, 0),
         MaxDetourCells = Math.Max(MaxDetourCells, 0),
     };

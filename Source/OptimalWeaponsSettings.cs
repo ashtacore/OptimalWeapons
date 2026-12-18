@@ -19,6 +19,7 @@ public sealed class OptimalWeaponsSettings : ModSettings
     public int MinMeleeCount = Defaults.MinMeleeCount;
     public int SmallColonyMinMeleeCount = Defaults.SmallColonyMinMeleeCount;
     public float MinScoreImprovementRatio = Defaults.MinScoreImprovementRatio;
+    public float PermanentSightWeight = Defaults.PermanentSightWeight;
     public int SwapCooldownTicks = Defaults.SwapCooldownTicks;
     public int MaxDetourCells = Defaults.MaxDetourCells;
     public bool TriggerOnCleaning = Defaults.TriggerOnCleaning;
@@ -49,6 +50,7 @@ public sealed class OptimalWeaponsSettings : ModSettings
         Scribe_Values.Look(ref MinMeleeCount, nameof(MinMeleeCount), Defaults.MinMeleeCount);
         Scribe_Values.Look(ref SmallColonyMinMeleeCount, nameof(SmallColonyMinMeleeCount), Defaults.SmallColonyMinMeleeCount);
         Scribe_Values.Look(ref MinScoreImprovementRatio, nameof(MinScoreImprovementRatio), Defaults.MinScoreImprovementRatio);
+        Scribe_Values.Look(ref PermanentSightWeight, nameof(PermanentSightWeight), Defaults.PermanentSightWeight);
         Scribe_Values.Look(ref SwapCooldownTicks, nameof(SwapCooldownTicks), Defaults.SwapCooldownTicks);
         Scribe_Values.Look(ref MaxDetourCells, nameof(MaxDetourCells), Defaults.MaxDetourCells);
         Scribe_Values.Look(ref TriggerOnCleaning, nameof(TriggerOnCleaning), Defaults.TriggerOnCleaning);
@@ -81,6 +83,7 @@ public sealed class OptimalWeaponsSettings : ModSettings
         MinMeleeCount = Defaults.MinMeleeCount;
         SmallColonyMinMeleeCount = Defaults.SmallColonyMinMeleeCount;
         MinScoreImprovementRatio = Defaults.MinScoreImprovementRatio;
+        PermanentSightWeight = Defaults.PermanentSightWeight;
         SwapCooldownTicks = Defaults.SwapCooldownTicks;
         MaxDetourCells = Defaults.MaxDetourCells;
         TriggerOnCleaning = Defaults.TriggerOnCleaning;
@@ -111,6 +114,7 @@ public sealed class OptimalWeaponsSettings : ModSettings
         MinMeleeCount = MinMeleeCount,
         SmallColonyMinMeleeCount = SmallColonyMinMeleeCount,
         MinScoreImprovementRatio = MinScoreImprovementRatio,
+        PermanentSightWeight = PermanentSightWeight,
         SwapCooldownTicks = SwapCooldownTicks,
         MaxDetourCells = MaxDetourCells,
         TriggerOnCleaning = TriggerOnCleaning,

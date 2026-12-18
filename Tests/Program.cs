@@ -42,6 +42,7 @@ internal static class TestRunner
             (nameof(WeaponScorerTests.DisplayNamesDoNotChangeTheProfile), WeaponScorerTests.DisplayNamesDoNotChangeTheProfile),
             (nameof(WeaponMatcherTests.PairsShootersBySkill), WeaponMatcherTests.PairsShootersBySkill),
             (nameof(WeaponMatcherTests.PermanentSightChangesPairing), WeaponMatcherTests.PermanentSightChangesPairing),
+            (nameof(WeaponMatcherTests.PermanentSightWeightChangesAccuracyAndPairing), WeaponMatcherTests.PermanentSightWeightChangesAccuracyAndPairing),
             (nameof(WeaponMatcherTests.ShooterTraitsChangePairing), WeaponMatcherTests.ShooterTraitsChangePairing),
             (nameof(WeaponMatcherTests.BestMeleeWeaponGoesToStrongerFighter), WeaponMatcherTests.BestMeleeWeaponGoesToStrongerFighter),
             (nameof(WeaponMatcherTests.HysteresisSuppressesOnlyMarginalUpgrades), WeaponMatcherTests.HysteresisSuppressesOnlyMarginalUpgrades),

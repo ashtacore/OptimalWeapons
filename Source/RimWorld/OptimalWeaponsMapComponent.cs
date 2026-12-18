@@ -36,13 +36,28 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
 
     public void MarkDirty() => dirty = true;
 
-    public static void MarkAllMapsDirty()
+    internal static void OnSettingsChanged(AssignmentConfig config)
     {
         if (Verse.Current.Game == null)
             return;
 
+        var store = OptimalWeaponsGameComponent.Current;
         foreach (var loadedMap in Find.Maps)
-            loadedMap.GetComponent<OptimalWeaponsMapComponent>()?.MarkDirty();
+        {
+            if (loadedMap.GetComponent<OptimalWeaponsMapComponent>() is { } component)
+            {
+                component.MarkDirty();
+                component.LatestActions = Array.Empty<SwapAction>();
+            }
+
+            if (store == null)
+                continue;
+
+            foreach (var pawn in loadedMap.mapPawns.FreeColonistsSpawned)
+                store.CancelDisallowedJobs(pawn, config);
+            foreach (var pawn in loadedMap.mapPawns.SlavesOfColonySpawned)
+                store.CancelDisallowedJobs(pawn, config);
+        }
     }
 
     internal void Recalculate()

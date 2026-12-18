@@ -17,6 +17,7 @@ public sealed class JobDriver_PairwiseSwap : JobDriver
         AddFinishAction(condition =>
         {
             if (job.targetA.Thing is Pawn partner
+                && partner.CurJob is { playerForced: false }
                 && WeaponSwapJob.IsPartnerJob(partner, EquipJobDefOf.OptimalWeapons_WaitForWeaponSwap, pawn))
             {
                 partner.jobs.EndCurrentJob(

@@ -10,23 +10,23 @@ internal sealed class OptimalWeaponsSettingsWindow
 {
     private readonly Listing_Standard listing = new(GameFont.Small);
     private Vector2 scroll;
-    private float contentHeight = 1200f;
+    private float contentHeight;
 
     public void DoWindowContents(Rect inRect, OptimalWeaponsSettings settings)
     {
         var font = Text.Font;
         var anchor = Text.Anchor;
-        var view = new Rect(0, 0, inRect.width - 18f, contentHeight);
+        var view = new Rect(0, 0, inRect.width - 18f, Math.Max(inRect.height, contentHeight));
         Widgets.BeginScrollView(inRect, ref scroll, view);
         try
         {
             Text.Anchor = TextAnchor.UpperLeft;
-            // Leave room for the listing to grow as entries are added or labels wrap.
-            listing.Begin(new Rect(0, 0, view.width, view.height + inRect.height));
+            listing.maxOneColumn = true;
+            listing.Begin(view);
             try
             {
                 DrawSettings(settings);
-                contentHeight = listing.CurHeight;
+                contentHeight = Math.Max(inRect.height, listing.CurHeight + 24f);
             }
             finally
             {
@@ -62,6 +62,10 @@ internal sealed class OptimalWeaponsSettingsWindow
         float selectedHours = Slider($"Swap cooldown ({hours:0.##} in-game hours)", hours, 48f, 1f);
         if (selectedHours != hours)
             settings.SwapCooldownTicks = Mathf.RoundToInt(selectedHours * RimWorld.GenDate.TicksPerHour);
+
+        Heading("Shooter Accuracy");
+        settings.PermanentSightWeight = Slider($"Permanent sight weighting ({settings.PermanentSightWeight:P0})",
+            settings.PermanentSightWeight, 2f, 0.01f);
 
         Heading("Weapon Safety & Colonist Scope");
         listing.CheckboxLabeled("Exclude explosives and utility weapons", ref settings.ExcludeExplosivesAndUtility);

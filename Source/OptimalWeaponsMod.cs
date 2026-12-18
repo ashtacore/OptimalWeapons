@@ -1,3 +1,4 @@
+using OptimalWeapons.Domain;
 using OptimalWeapons.RimWorldIntegration;
 using UnityEngine;
 using Verse;
@@ -25,6 +26,6 @@ public sealed class OptimalWeaponsMod : Mod
     public override void WriteSettings()
     {
         base.WriteSettings();
-        OptimalWeaponsMapComponent.MarkAllMapsDirty();
+        OptimalWeaponsMapComponent.OnSettingsChanged(Settings?.ToDomainConfig() ?? AssignmentConfig.Defaults);
     }
 }
