@@ -23,6 +23,8 @@ public sealed record WeaponAssignment(
     float CurrentScore,
     WeaponAssignmentStatus Status)
 {
+    public RoleAssignmentReason RoleReason { get; init; }
+
     public bool NeedsChange => Status is WeaponAssignmentStatus.EquipUnarmed
         or WeaponAssignmentStatus.RoleChange or WeaponAssignmentStatus.Upgrade;
 }

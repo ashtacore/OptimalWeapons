@@ -142,6 +142,77 @@ internal static class WeaponMatcherTests
         AssertAssignment(retained[0], 1, WeaponAssignmentStatus.Unchanged);
     }
 
+    public static void BlacklistBlocksAssignmentButPreservesLockedEquipment()
+    {
+        var pawn = Fighter(1, 12);
+        var blocked = Blade(1, 40) with { DefName = "CustomBlade" };
+        var fallback = Blade(2, 10);
+        var config = AssignmentConfig.Defaults with
+        {
+            BlacklistedWeaponDefs = new HashSet<string> { blocked.DefName },
+            WhitelistedWeaponDefs = new HashSet<string> { blocked.DefName },
+        };
+
+        AssertAssignment(WeaponMatcher.MatchWeapons([pawn], [blocked, fallback], AssignmentConfig.Defaults, 0)[0],
+            blocked.WeaponId, WeaponAssignmentStatus.EquipUnarmed);
+        AssertAssignment(WeaponMatcher.MatchWeapons([pawn], [blocked, fallback], config, 0)[0],
+            fallback.WeaponId, WeaponAssignmentStatus.EquipUnarmed);
+
+        var locked = pawn with
+        {
+            RoleOverride = PawnRoleOverride.LockCurrent,
+            EquippedWeaponId = blocked.WeaponId,
+            EquippedWeaponKind = blocked.Kind,
+        };
+        var held = blocked with { Location = WeaponLocationKind.Equipped, OwnerPawnId = pawn.PawnId };
+        Equal(true, WeaponEligibility.CanPawnUseWeapon(locked, held, config),
+            "The blacklist permits the weapon already held by its locked pawn");
+        AssertAssignment(WeaponMatcher.MatchWeapons([locked], [held, fallback], config, 0)[0],
+            held.WeaponId, WeaponAssignmentStatus.Locked);
+    }
+
+    public static void WhitelistBypassesCategoryFiltersButPreservesSafety()
+    {
+        var sighted = Shooter(1, 12) with { RoleOverride = PawnRoleOverride.Auto };
+        var launcher = Sniper with { DefName = "CustomLauncher", IsExplosiveOrUtility = true };
+        var improvised = Blade(3, 20) with { DefName = "CustomImprovised", IsImprovised = true };
+        var defaults = AssignmentConfig.Defaults;
+        var config = defaults with
+        {
+            WhitelistedWeaponDefs = new HashSet<string> { launcher.DefName, improvised.DefName },
+        };
+
+        foreach (var weapon in new[] { launcher, improvised })
+        {
+            AssertAssignment(WeaponMatcher.MatchWeapons([sighted], [weapon], defaults, 0)[0],
+                null, WeaponAssignmentStatus.NoEligibleWeapon);
+            AssertAssignment(WeaponMatcher.MatchWeapons([sighted], [weapon], config, 0)[0],
+                weapon.WeaponId, WeaponAssignmentStatus.EquipUnarmed);
+        }
+
+        var blind = sighted with { PermanentSightCapacity = 0f };
+        AssertAssignment(WeaponMatcher.MatchWeapons([blind], [launcher], config, 0)[0],
+            null, WeaponAssignmentStatus.NoEligibleWeapon);
+
+        foreach (var weapon in new[]
+        {
+            improvised with { BiocodedPawnId = 2 },
+            improvised with { BondedPawnId = 2 },
+            improvised with { IsUnbondedPersona = true },
+        })
+        {
+            AssertAssignment(WeaponMatcher.MatchWeapons([sighted], [weapon], config, 0)[0],
+                null, WeaponAssignmentStatus.NoEligibleWeapon);
+        }
+
+        var optedIn = config with { AllowUnbondedPersona = true };
+        var persona = improvised with { IsUnbondedPersona = true };
+        AssertAssignment(WeaponMatcher.MatchWeapons([sighted], [persona], optedIn, 0)[0],
+            persona.WeaponId, WeaponAssignmentStatus.EquipUnarmed);
+        AssertAssignment(WeaponMatcher.MatchWeapons([sighted with { HasBondedPersonaWeapon = true }],
+            [persona], optedIn, 0)[0], null, WeaponAssignmentStatus.NoEligibleWeapon);
+    }
+
     public static void AssignsWeaponToPawnWhoCanReachIt()
     {
         var weapon = Blade(1, 20);

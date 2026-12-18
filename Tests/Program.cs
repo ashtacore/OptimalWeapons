@@ -48,6 +48,8 @@ internal static class TestRunner
             (nameof(WeaponMatcherTests.HysteresisDoesNotBlockArmingOrRoleCorrection), WeaponMatcherTests.HysteresisDoesNotBlockArmingOrRoleCorrection),
             (nameof(WeaponMatcherTests.CooldownReservesWeaponUntilExpiry), WeaponMatcherTests.CooldownReservesWeaponUntilExpiry),
             (nameof(WeaponMatcherTests.AppliesWeaponUseRestrictions), WeaponMatcherTests.AppliesWeaponUseRestrictions),
+            (nameof(WeaponMatcherTests.BlacklistBlocksAssignmentButPreservesLockedEquipment), WeaponMatcherTests.BlacklistBlocksAssignmentButPreservesLockedEquipment),
+            (nameof(WeaponMatcherTests.WhitelistBypassesCategoryFiltersButPreservesSafety), WeaponMatcherTests.WhitelistBypassesCategoryFiltersButPreservesSafety),
             (nameof(WeaponMatcherTests.AssignsWeaponToPawnWhoCanReachIt), WeaponMatcherTests.AssignsWeaponToPawnWhoCanReachIt),
             (nameof(WeaponMatcherTests.ExistingPersonaBondBlocksSecondUnbondedPersona), WeaponMatcherTests.ExistingPersonaBondBlocksSecondUnbondedPersona),
             (nameof(WeaponMatcherTests.ZeroSightBlocksRangedFallbackUnlessForced), WeaponMatcherTests.ZeroSightBlocksRangedFallbackUnlessForced),

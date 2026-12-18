@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using OptimalWeapons.Domain;
 using Verse;
+using Verse.AI;
 
 namespace OptimalWeapons.RimWorldIntegration;
 
@@ -28,6 +29,24 @@ public sealed class OptimalWeaponsGameComponent : GameComponent
             roleOverrides.Remove(pawnId);
         else
             roleOverrides[pawnId] = roleOverride;
+    }
+
+    internal void SetRoleOverride(Pawn pawn, PawnRoleOverride roleOverride)
+    {
+        int pawnId = pawn.thingIDNumber;
+        SetRoleOverride(pawnId, roleOverride);
+        if (roleOverride is not (PawnRoleOverride.LockCurrent or PawnRoleOverride.Ignore)
+            || pawn.jobs is not { } tracker || !pendingEquips.TryGetValue(pawnId, out var pending))
+        {
+            return;
+        }
+
+        // Vanilla Equip jobs already on the way can finish without checking the new override.
+        // Cancel only the job dispatched by this mod and leave player orders in the queue.
+        tracker.jobQueue.RemoveAll(pawn, job => job.loadID == pending.JobId && !job.playerForced);
+        if (pawn.CurJob is { playerForced: false } current && current.loadID == pending.JobId)
+            tracker.EndCurrentJob(JobCondition.InterruptForced, startNewJob: false);
+        pendingEquips.Remove(pawnId);
     }
 
     public int GetLastSwapTick(int pawnId) => lastSwapTicks.GetValueOrDefault(pawnId, int.MinValue);

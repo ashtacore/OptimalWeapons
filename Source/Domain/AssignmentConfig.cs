@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace OptimalWeapons.Domain;
 
@@ -29,6 +30,8 @@ public sealed record AssignmentConfig
     public bool ExcludeImprovisedWeapons { get; init; } = true;
     public bool IncludeSlaves { get; init; } = false;
     public bool IncludeTemporaryColonists { get; init; } = false;
+    public IReadOnlySet<string>? BlacklistedWeaponDefs { get; init; }
+    public IReadOnlySet<string>? WhitelistedWeaponDefs { get; init; }
 
     public AssignmentConfig Normalized() => this with
     {

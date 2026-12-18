@@ -72,7 +72,10 @@ public static class WeaponMatcher
             bool fixedAssignment = status != WeaponAssignmentStatus.NoEligibleWeapon;
             bool keepLockedWeapon = status == WeaponAssignmentStatus.Locked;
             assignments[i] = new(pawn.PawnId, role, keepLockedWeapon ? pawn.EquippedWeaponId : null,
-                keepLockedWeapon ? currentScore : 0f, pawn.EquippedWeaponId, currentScore, status);
+                keepLockedWeapon ? currentScore : 0f, pawn.EquippedWeaponId, currentScore, status)
+            {
+                RoleReason = roles[i].Reason,
+            };
 
             if (fixedAssignment)
             {
@@ -116,7 +119,7 @@ public static class WeaponMatcher
         }
 
         if (active.Count == 0 || available.Length == 0)
-            return assignments;
+            return Array.AsReadOnly(assignments);
 
         // Column ordering breaks otherwise indistinguishable ties independently of snapshot enumeration.
         active.Sort((left, right) => left.Pawn.PawnId.CompareTo(right.Pawn.PawnId));
@@ -187,7 +190,7 @@ public static class WeaponMatcher
             };
         }
 
-        return assignments;
+        return Array.AsReadOnly(assignments);
     }
 
     private static int LocationPreference(WeaponLocationKind location, bool isCurrent) => isCurrent ? 4 : location switch

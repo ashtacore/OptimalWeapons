@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using OptimalWeapons.Domain;
 using Verse;
 
@@ -31,6 +33,8 @@ public sealed class OptimalWeaponsSettings : ModSettings
     public bool IncludeSlaves = Defaults.IncludeSlaves;
     public bool IncludeTemporaryColonists = Defaults.IncludeTemporaryColonists;
     public bool DebugLogging = false;
+    public List<string> BlacklistedWeaponDefs = new();
+    public List<string> WhitelistedWeaponDefs = new();
 
     public override void ExposeData()
     {
@@ -59,6 +63,40 @@ public sealed class OptimalWeaponsSettings : ModSettings
         Scribe_Values.Look(ref IncludeSlaves, nameof(IncludeSlaves), Defaults.IncludeSlaves);
         Scribe_Values.Look(ref IncludeTemporaryColonists, nameof(IncludeTemporaryColonists), Defaults.IncludeTemporaryColonists);
         Scribe_Values.Look(ref DebugLogging, nameof(DebugLogging), false);
+        Scribe_Collections.Look(ref BlacklistedWeaponDefs, nameof(BlacklistedWeaponDefs), LookMode.Value);
+        Scribe_Collections.Look(ref WhitelistedWeaponDefs, nameof(WhitelistedWeaponDefs), LookMode.Value);
+        BlacklistedWeaponDefs ??= new();
+        WhitelistedWeaponDefs ??= new();
+    }
+
+    public void ResetToDefaults()
+    {
+        ZeroSightForcesMelee = Defaults.ZeroSightForcesMelee;
+        BrawlerForcesMelee = Defaults.BrawlerForcesMelee;
+        ShootingPassionForcesRanged = Defaults.ShootingPassionForcesRanged;
+        MajorMeleePassionForcesMelee = Defaults.MajorMeleePassionForcesMelee;
+        MajorMeleeBeatsShootingPassion = Defaults.MajorMeleeBeatsShootingPassion;
+        SingleColonistUsesBestCombat = Defaults.SingleColonistUsesBestCombat;
+        TargetRangedRatio = Defaults.TargetRangedRatio;
+        MinMeleeCount = Defaults.MinMeleeCount;
+        SmallColonyMinMeleeCount = Defaults.SmallColonyMinMeleeCount;
+        MinScoreImprovementRatio = Defaults.MinScoreImprovementRatio;
+        SwapCooldownTicks = Defaults.SwapCooldownTicks;
+        MaxDetourCells = Defaults.MaxDetourCells;
+        TriggerOnCleaning = Defaults.TriggerOnCleaning;
+        TriggerOnHauling = Defaults.TriggerOnHauling;
+        TriggerOnGoingToBed = Defaults.TriggerOnGoingToBed;
+        TriggerOnSocializingOrJoy = Defaults.TriggerOnSocializingOrJoy;
+        TriggerOnIdleOrWandering = Defaults.TriggerOnIdleOrWandering;
+        EnableBoundedDetour = Defaults.EnableBoundedDetour;
+        AllowUnbondedPersona = Defaults.AllowUnbondedPersona;
+        ExcludeExplosivesAndUtility = Defaults.ExcludeExplosivesAndUtility;
+        ExcludeImprovisedWeapons = Defaults.ExcludeImprovisedWeapons;
+        IncludeSlaves = Defaults.IncludeSlaves;
+        IncludeTemporaryColonists = Defaults.IncludeTemporaryColonists;
+        DebugLogging = false;
+        BlacklistedWeaponDefs.Clear();
+        WhitelistedWeaponDefs.Clear();
     }
 
     public AssignmentConfig ToDomainConfig() => new AssignmentConfig
@@ -86,5 +124,9 @@ public sealed class OptimalWeaponsSettings : ModSettings
         ExcludeImprovisedWeapons = ExcludeImprovisedWeapons,
         IncludeSlaves = IncludeSlaves,
         IncludeTemporaryColonists = IncludeTemporaryColonists,
+        BlacklistedWeaponDefs = BlacklistedWeaponDefs.Count == 0
+            ? null : new HashSet<string>(BlacklistedWeaponDefs, StringComparer.Ordinal),
+        WhitelistedWeaponDefs = WhitelistedWeaponDefs.Count == 0
+            ? null : new HashSet<string>(WhitelistedWeaponDefs, StringComparer.Ordinal),
     }.Normalized();
 }
