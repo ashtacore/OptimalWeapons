@@ -44,6 +44,8 @@ internal static class TestRunner
             (nameof(WeaponMatcherTests.HysteresisDoesNotBlockArmingOrRoleCorrection), WeaponMatcherTests.HysteresisDoesNotBlockArmingOrRoleCorrection),
             (nameof(WeaponMatcherTests.CooldownReservesWeaponUntilExpiry), WeaponMatcherTests.CooldownReservesWeaponUntilExpiry),
             (nameof(WeaponMatcherTests.AppliesWeaponUseRestrictions), WeaponMatcherTests.AppliesWeaponUseRestrictions),
+            (nameof(WeaponMatcherTests.ZeroSightBlocksRangedFallbackUnlessForced), WeaponMatcherTests.ZeroSightBlocksRangedFallbackUnlessForced),
+            (nameof(WeaponMatcherTests.FallbackUpgradesRespectCooldownAndHysteresis), WeaponMatcherTests.FallbackUpgradesRespectCooldownAndHysteresis),
             (nameof(WeaponMatcherTests.ProtectsLockedPawnsEquipment), WeaponMatcherTests.ProtectsLockedPawnsEquipment),
             (nameof(WeaponMatcherTests.UsesFallbacksOnlyWhenRoleWeaponsAreScarce), WeaponMatcherTests.UsesFallbacksOnlyWhenRoleWeaponsAreScarce),
             (nameof(WeaponMatcherTests.FindsBothRoleMatchesWhenOnePawnHasFewerOptions), WeaponMatcherTests.FindsBothRoleMatchesWhenOnePawnHasFewerOptions),

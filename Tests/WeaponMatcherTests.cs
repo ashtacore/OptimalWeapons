@@ -46,9 +46,13 @@ internal static class WeaponMatcherTests
         AssertShooterPairing(impaired, healthy);
     }
 
-    public static void ShooterTraitsChangePairing() => AssertShooterPairing(
-        Shooter(1, 10) with { IsTriggerHappy = true },
-        Shooter(2, 10) with { IsCarefulShooter = true });
+    public static void ShooterTraitsChangePairing()
+    {
+        var triggerHappy = Shooter(1, 10) with { IsTriggerHappy = true };
+        var careful = Shooter(2, 10) with { IsCarefulShooter = true };
+        AssertShooterPairing(triggerHappy, careful);
+        AssertShooterPairing(triggerHappy with { PawnId = 2 }, careful with { PawnId = 1 });
+    }
 
     public static void BestMeleeWeaponGoesToStrongerFighter()
     {
@@ -135,6 +139,49 @@ internal static class WeaponMatcherTests
         var alreadyEquipped = owner with { EquippedWeaponId = 1, EquippedWeaponKind = WeaponKind.Melee };
         var retained = WeaponMatcher.MatchWeapons([alreadyEquipped], [persona], defaults, 0);
         AssertAssignment(retained[0], 1, WeaponAssignmentStatus.Unchanged);
+    }
+
+    public static void ZeroSightBlocksRangedFallbackUnlessForced()
+    {
+        var blind = Shooter(1, 20) with { PermanentSightCapacity = 0f, RoleOverride = PawnRoleOverride.Auto };
+        var config = AssignmentConfig.Defaults;
+
+        var noEligibleWeapon = WeaponMatcher.MatchWeapons([blind], [Sniper], config, 0)[0];
+        AssertAssignment(noEligibleWeapon, null, WeaponAssignmentStatus.NoEligibleWeapon);
+
+        var armed = blind with { EquippedWeaponId = 3, EquippedWeaponKind = WeaponKind.Melee };
+        var retained = WeaponMatcher.MatchWeapons([armed], [Blade(3, 1), Sniper], config, 0)[0];
+        AssertAssignment(retained, 3, WeaponAssignmentStatus.Unchanged);
+
+        var forced = blind with { RoleOverride = PawnRoleOverride.ForceRanged };
+        var ranged = WeaponMatcher.MatchWeapons([forced], [Sniper], config, 0)[0];
+        AssertAssignment(ranged, Sniper.WeaponId, WeaponAssignmentStatus.EquipUnarmed);
+    }
+
+    public static void FallbackUpgradesRespectCooldownAndHysteresis()
+    {
+        var shooter = Shooter(1, 10) with
+        {
+            EquippedWeaponId = 3,
+            EquippedWeaponKind = WeaponKind.Melee,
+            LastSwapTick = 100,
+        };
+        var current = Blade(3, 100) with { Location = WeaponLocationKind.Equipped };
+        var marginal = Blade(4, 105);
+        var upgrade = Blade(5, 120);
+        var config = AssignmentConfig.Defaults with { SwapCooldownTicks = 50, MinScoreImprovementRatio = 0.10f };
+
+        var coolingDown = WeaponMatcher.MatchWeapons([shooter], [current, upgrade], config, 149)[0];
+        AssertAssignment(coolingDown, current.WeaponId, WeaponAssignmentStatus.SuppressedByCooldown);
+
+        var belowThreshold = WeaponMatcher.MatchWeapons([shooter], [current, marginal], config, 150)[0];
+        AssertAssignment(belowThreshold, current.WeaponId, WeaponAssignmentStatus.SuppressedByHysteresis);
+
+        var aboveThreshold = WeaponMatcher.MatchWeapons([shooter], [current, upgrade], config, 150)[0];
+        AssertAssignment(aboveThreshold, upgrade.WeaponId, WeaponAssignmentStatus.Upgrade);
+
+        var roleMatch = WeaponMatcher.MatchWeapons([shooter], [current, upgrade, Sniper], config, 149)[0];
+        AssertAssignment(roleMatch, Sniper.WeaponId, WeaponAssignmentStatus.RoleChange);
     }
 
     public static void ProtectsLockedPawnsEquipment()

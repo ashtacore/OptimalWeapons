@@ -86,9 +86,10 @@ public static class WeaponMatcher
 
             bool currentEligible = current is not null && WeaponEligibility.CanPawnUseWeapon(pawn, current.Weapon, normalized);
             bool currentMatches = currentEligible && currentKind == assignedRole;
-            var row = new MatchRow(i, pawn, assignedRole, currentKind, currentScore, currentEligible, currentMatches);
-            if (currentMatches && pawn.LastSwapTick != int.MinValue
-                && (long)currentTick - pawn.LastSwapTick < normalized.SwapCooldownTicks)
+            bool onCooldown = currentEligible && pawn.LastSwapTick != int.MinValue
+                && (long)currentTick - pawn.LastSwapTick < normalized.SwapCooldownTicks;
+            var row = new MatchRow(i, pawn, assignedRole, currentKind, currentScore, currentEligible, currentMatches, onCooldown);
+            if (currentMatches && onCooldown)
             {
                 reserved.Add(current!.Weapon.WeaponId);
                 coolingDown.Add(row);
@@ -120,7 +121,8 @@ public static class WeaponMatcher
         // Column ordering breaks otherwise indistinguishable ties independently of snapshot enumeration.
         active.Sort((left, right) => left.Pawn.PawnId.CompareTo(right.Pawn.PawnId));
         var costs = new MatchCost[active.Count, available.Length];
-        var marginalUpgrade = new bool[active.Count];
+        var suppressedUpgrade = new WeaponAssignmentStatus[active.Count];
+        Array.Fill(suppressedUpgrade, WeaponAssignmentStatus.Unchanged);
         for (int i = 0; i < active.Count; i++)
         {
             var row = active[i];
@@ -136,19 +138,25 @@ public static class WeaponMatcher
                 bool isCurrent = weapon.WeaponId == row.Pawn.EquippedWeaponId;
                 bool matchesRole = weapon.Kind == row.Role;
                 float score = ScoreWeaponForPawn(row.Pawn, candidate.Profile, row.Role);
-                if (!isCurrent && row.CurrentMatches && (!matchesRole || score <= row.CurrentScore + margin))
+                bool improvesRole = row.CurrentKind != row.Role && matchesRole;
+                if (!isCurrent && row.CurrentEligible && !improvesRole)
                 {
-                    marginalUpgrade[i] |= matchesRole && score > row.CurrentScore;
-                    continue;
-                }
+                    if (row.CurrentMatches && !matchesRole)
+                        continue;
 
-                if (!isCurrent && row.CurrentEligible && !row.CurrentMatches && !matchesRole && score <= row.CurrentScore)
-                    continue;
+                    if (row.OnCooldown || score <= row.CurrentScore + margin)
+                    {
+                        if (score > row.CurrentScore)
+                            suppressedUpgrade[i] = row.OnCooldown ? WeaponAssignmentStatus.SuppressedByCooldown
+                                : WeaponAssignmentStatus.SuppressedByHysteresis;
+                        continue;
+                    }
+                }
 
                 // Preserve armed pawns first, then maximize the number of role matches.
                 // Combat score and equipment preference break ties within those constraints.
                 long priority = (row.CurrentEligible ? active.Count + 1L : 0L) + (matchesRole ? 1 : 0);
-                double weightedScore = score + (isCurrent && row.CurrentMatches ? margin : 0.0);
+                double weightedScore = score + (isCurrent && row.CurrentEligible ? margin : 0.0);
                 long preference = LocationPreference(weapon.Location, isCurrent) * (available.Length + 1L)
                     + available.Length - j;
                 costs[i, j] = new(-priority, -weightedScore, -preference);
@@ -167,9 +175,8 @@ public static class WeaponMatcher
             var status = row.Pawn.EquippedWeaponId switch
             {
                 null => WeaponAssignmentStatus.EquipUnarmed,
-                int id when id == target.Weapon.WeaponId => marginalUpgrade[i]
-                    ? WeaponAssignmentStatus.SuppressedByHysteresis : WeaponAssignmentStatus.Unchanged,
-                _ when target.Weapon.Kind != row.CurrentKind => WeaponAssignmentStatus.RoleChange,
+                int id when id == target.Weapon.WeaponId => suppressedUpgrade[i],
+                _ when target.Weapon.Kind == row.Role && row.CurrentKind != row.Role => WeaponAssignmentStatus.RoleChange,
                 _ => WeaponAssignmentStatus.Upgrade,
             };
             assignments[row.Index] = assignments[row.Index] with
@@ -276,7 +283,7 @@ public static class WeaponMatcher
     private sealed record Candidate(WeaponSnapshot Weapon, WeaponProfile Profile);
 
     private readonly record struct MatchRow(int Index, PawnSnapshot Pawn, WeaponKind Role, WeaponKind? CurrentKind,
-        float CurrentScore, bool CurrentEligible, bool CurrentMatches);
+        float CurrentScore, bool CurrentEligible, bool CurrentMatches, bool OnCooldown);
 
     private readonly record struct MatchCost(long Priority, double Score, long Preference)
     {
