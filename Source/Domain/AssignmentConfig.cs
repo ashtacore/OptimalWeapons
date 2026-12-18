@@ -21,6 +21,8 @@ public sealed record AssignmentConfig
     public bool AllowUnbondedPersona { get; init; } = false;
     public bool ExcludeExplosivesAndUtility { get; init; } = true;
     public bool ExcludeImprovisedWeapons { get; init; } = true;
+    public bool IncludeSlaves { get; init; } = false;
+    public bool IncludeTemporaryColonists { get; init; } = false;
 
     public AssignmentConfig Normalized() => this with
     {

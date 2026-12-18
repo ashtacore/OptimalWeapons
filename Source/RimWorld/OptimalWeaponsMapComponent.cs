@@ -1,0 +1,122 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using OptimalWeapons.Domain;
+using RimWorld;
+using Verse;
+
+namespace OptimalWeapons.RimWorldIntegration;
+
+public sealed class OptimalWeaponsMapComponent : MapComponent
+{
+    public const int EvalIntervalTicks = 250;
+    private const int DirtyMinIntervalTicks = 30;
+
+    private int lastEvaluationTick = int.MinValue;
+    private bool dirty;
+    private Dictionary<int, WeaponAssignment> assignmentsByPawn = new();
+
+    public OptimalWeaponsMapComponent(Map map) : base(map)
+    {
+    }
+
+    public IReadOnlyList<WeaponAssignment> LatestAssignments { get; private set; } = Array.Empty<WeaponAssignment>();
+    // These are plans from the last scan. Executors must validate live pawns and weapons before acting.
+    public IReadOnlyList<SwapAction> LatestActions { get; private set; } = Array.Empty<SwapAction>();
+    public IReadOnlyDictionary<int, ThingWithComps> WeaponLookup { get; private set; } =
+        new Dictionary<int, ThingWithComps>();
+
+    public void MarkDirty() => dirty = true;
+
+    public WeaponAssignment? GetAssignmentForPawn(int pawnId) => assignmentsByPawn.GetValueOrDefault(pawnId);
+
+    public bool TryGetWeapon(int weaponId, [NotNullWhen(true)] out ThingWithComps? weapon)
+    {
+        if (WeaponLookup.TryGetValue(weaponId, out var candidate) && !candidate.Destroyed && candidate.MapHeld == map)
+        {
+            weapon = candidate;
+            return true;
+        }
+
+        weapon = null;
+        return false;
+    }
+
+    public override void MapComponentTick()
+    {
+        int tick = Find.TickManager.TicksGame;
+        long elapsed = (long)tick - lastEvaluationTick;
+        if (elapsed < (dirty ? DirtyMinIntervalTicks : EvalIntervalTicks))
+            return;
+
+        lastEvaluationTick = tick;
+        dirty = false;
+        Evaluate(tick);
+    }
+
+    private void Evaluate(int tick)
+    {
+        var settings = OptimalWeaponsMod.Settings;
+        var config = settings?.ToDomainConfig() ?? AssignmentConfig.Defaults;
+        var store = OptimalWeaponsGameComponent.Current;
+        var pawns = new List<PawnSnapshot>();
+        var scannedPawnIds = new HashSet<int>();
+        var weapons = new List<WeaponSnapshot>();
+        var weaponLookup = new Dictionary<int, ThingWithComps>();
+
+        foreach (var pawn in map.mapPawns.FreeColonistsSpawned)
+            ScanPawn(pawn);
+        // Slaves hosted by the colony can be absent from FreeColonistsSpawned.
+        if (config.IncludeSlaves)
+        {
+            foreach (var pawn in map.mapPawns.SlavesOfColonySpawned)
+                ScanPawn(pawn);
+        }
+        foreach (var thing in map.listerThings.ThingsInGroup(ThingRequestGroup.Weapon))
+        {
+            if (thing is ThingWithComps weapon && WeaponFilter.IsSpawnedAndAllowed(weapon, map))
+                ScanWeapon(weapon);
+        }
+
+        var assignments = WeaponMatcher.MatchWeapons(pawns, weapons, config, tick);
+        var actions = SwapPlanner.PlanNextActions(pawns, weapons, assignments, config);
+        var byPawn = new Dictionary<int, WeaponAssignment>(assignments.Count);
+        foreach (var assignment in assignments)
+            byPawn.Add(assignment.PawnId, assignment);
+
+        LatestAssignments = assignments;
+        LatestActions = actions;
+        WeaponLookup = weaponLookup;
+        assignmentsByPawn = byPawn;
+        if (settings?.DebugLogging == true)
+            Log.Message($"[OptimalWeapons] Scanned {pawns.Count} pawns and {weapons.Count} weapons on map {map.uniqueID}. Planned {actions.Count} actions.");
+
+        void ScanPawn(Pawn pawn)
+        {
+            if (pawn.Dead || !pawn.IsColonist || (!config.IncludeSlaves && pawn.IsSlave)
+                || (!config.IncludeTemporaryColonists && pawn.IsQuestLodger())
+                || !scannedPawnIds.Add(pawn.thingIDNumber))
+            {
+                return;
+            }
+
+            pawns.Add(SnapshotMapper.MapPawn(pawn, store));
+            if (pawn.equipment?.Primary is ThingWithComps primary)
+                ScanWeapon(primary);
+            if (pawn.inventory is { } inventory)
+            {
+                foreach (var thing in inventory.innerContainer)
+                {
+                    if (thing is ThingWithComps weapon && !weapon.IsForbidden(Faction.OfPlayer))
+                        ScanWeapon(weapon);
+                }
+            }
+        }
+
+        void ScanWeapon(ThingWithComps weapon)
+        {
+            if (WeaponFilter.IsCandidateWeapon(weapon) && weaponLookup.TryAdd(weapon.thingIDNumber, weapon))
+                weapons.Add(SnapshotMapper.MapWeapon(weapon));
+        }
+    }
+}

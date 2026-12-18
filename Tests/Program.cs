@@ -142,6 +142,8 @@ internal static class TestRunner
             AllowUnbondedPersona = true,
             ExcludeExplosivesAndUtility = false,
             ExcludeImprovisedWeapons = false,
+            IncludeSlaves = true,
+            IncludeTemporaryColonists = true,
         };
 
         Equal(custom, custom.Normalized(), "Valid custom assignment rules");
