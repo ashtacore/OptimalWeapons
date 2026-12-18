@@ -12,7 +12,7 @@ public static class WeaponScorer
     {
         double hitPointsRatio = Math.Clamp(NonNegative(weapon.HitPointsRatio, 1f), 0.0, 1.0);
         double conditionFactor = 0.35 + 0.65 * Math.Min(hitPointsRatio / 0.5, 1.0);
-        double qualityMultiplier = NonNegative(weapon.QualityMultiplier, 1f);
+        double combatScoreMultiplier = PositiveMultiplier(weapon.QualityMultiplier) * PositiveMultiplier(weapon.MaterialMultiplier);
 
         if (weapon.Kind == WeaponKind.Melee)
         {
@@ -26,7 +26,7 @@ public static class WeaponScorer
                 RawDps = (float)rawDps,
                 ArmorPenetrationFactor = (float)armorFactor,
                 ConditionFactor = (float)conditionFactor,
-                BaseCombatScore = ToFiniteFloat(rawDps * armorFactor * conditionFactor * qualityMultiplier),
+                BaseCombatScore = ToFiniteFloat(rawDps * armorFactor * conditionFactor * combatScoreMultiplier),
             };
         }
 
@@ -64,12 +64,14 @@ public static class WeaponScorer
             RateOfFireAffinity = (float)rateOfFire,
             PrecisionDamageAffinity = (float)precisionDamage,
             BaseCombatScore = ToFiniteFloat(rangedDps * Math.Max(accuracy, MinimumScoringAccuracy)
-                * rangedArmorFactor * conditionFactor * qualityMultiplier),
+                * rangedArmorFactor * conditionFactor * combatScoreMultiplier),
         };
     }
 
     private static double NonNegative(float value, float nonFiniteFallback = 0f) =>
         float.IsFinite(value) ? Math.Max(value, 0f) : nonFiniteFallback;
+
+    private static double PositiveMultiplier(float value) => float.IsFinite(value) && value > 0f ? value : 1f;
 
     private static double ArmorFactor(float penetration) => 1.0 + 0.5 * Math.Min(NonNegative(penetration), 1.5);
 

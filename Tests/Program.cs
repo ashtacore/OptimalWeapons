@@ -19,6 +19,9 @@ internal static class TestRunner
             (nameof(WeaponScorerTests.ArmorPenetrationIncreasesCombatScore), WeaponScorerTests.ArmorPenetrationIncreasesCombatScore),
             (nameof(WeaponScorerTests.ConditionPenalizesOnlyWeaponsBelowHalfHealth), WeaponScorerTests.ConditionPenalizesOnlyWeaponsBelowHalfHealth),
             (nameof(WeaponScorerTests.HigherMeleeDpsAndQualityIncreaseCombatScore), WeaponScorerTests.HigherMeleeDpsAndQualityIncreaseCombatScore),
+            (nameof(WeaponScorerTests.ExplicitMaterialMultiplierScalesCombatScore), WeaponScorerTests.ExplicitMaterialMultiplierScalesCombatScore),
+            (nameof(WeaponScorerTests.NeutralMultipliersPreserveScoresFromEvaluatedStats), WeaponScorerTests.NeutralMultipliersPreserveScoresFromEvaluatedStats),
+            (nameof(WeaponScorerTests.InvalidMaterialMultipliersUseNeutralScore), WeaponScorerTests.InvalidMaterialMultipliersUseNeutralScore),
             (nameof(WeaponScorerTests.MalformedInputsProduceFiniteNonNegativeMetrics), WeaponScorerTests.MalformedInputsProduceFiniteNonNegativeMetrics),
             (nameof(WeaponScorerTests.DisplayNamesDoNotChangeTheProfile), WeaponScorerTests.DisplayNamesDoNotChangeTheProfile),
         ];

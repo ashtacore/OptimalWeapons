@@ -108,6 +108,54 @@ internal static class WeaponScorerTests
             "Melee weapons should receive neither ranged affinity.");
     }
 
+    public static void ExplicitMaterialMultiplierScalesCombatScore()
+    {
+        foreach (var weapon in new[] { BurstWeapon, MeleeWeapon })
+        {
+            float plasteel = Score(weapon with { MaterialMultiplier = 1.25f });
+            float steel = Score(weapon with { MaterialMultiplier = 1f });
+            float wood = Score(weapon with { MaterialMultiplier = 0.7f });
+
+            Require(plasteel > steel && steel > wood,
+                $"The {weapon.Kind} combat score should increase with the supplied material multiplier.");
+        }
+    }
+
+    public static void NeutralMultipliersPreserveScoresFromEvaluatedStats()
+    {
+        var evaluatedRanged = BurstWeapon with
+        {
+            CooldownSeconds = 0.5f,
+            AccuracyTouch = 0.5f,
+            AccuracyShort = 0.5f,
+            AccuracyMedium = 0.5f,
+            AccuracyLong = 0.5f,
+        };
+        var evaluatedMelee = MeleeWeapon with { MeleeDps = 10f };
+
+        // The evaluated ranged stats yield 40 damage per 1.5 seconds at 50% accuracy.
+        foreach (var (weapon, expectedScore) in new[] { (evaluatedRanged, 20f / 1.5f), (evaluatedMelee, 10f) })
+        {
+            Require(Score(weapon) == expectedScore
+                && Score(weapon with { QualityMultiplier = 1f, MaterialMultiplier = 1f }) == expectedScore,
+                $"The {weapon.Kind} combat score should use the evaluated stats exactly once with neutral multipliers.");
+        }
+    }
+
+    public static void InvalidMaterialMultipliersUseNeutralScore()
+    {
+        float[] invalidMultipliers = [float.NaN, float.PositiveInfinity, float.NegativeInfinity, 0f, -1f];
+        foreach (var weapon in new[] { BurstWeapon, MeleeWeapon })
+        {
+            float neutralScore = Score(weapon with { MaterialMultiplier = 1f });
+            foreach (float multiplier in invalidMultipliers)
+            {
+                Require(Score(weapon with { MaterialMultiplier = multiplier }) == neutralScore,
+                    $"The {weapon.Kind} combat score should treat material multiplier {multiplier} as neutral.");
+            }
+        }
+    }
+
     public static void MalformedInputsProduceFiniteNonNegativeMetrics()
     {
         var malformedRanged = WeaponScorer.Profile(BurstWeapon with
