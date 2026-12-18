@@ -35,7 +35,7 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
 
     public void NotifyWeaponEquipped(Pawn pawn, ThingWithComps eq)
     {
-        equipExecutor.NotifyWeaponEquipped(pawn, eq);
+        OptimalWeaponsGameComponent.Current?.NotifyWeaponEquipped(pawn, eq);
         MarkDirty();
     }
 
@@ -121,6 +121,7 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
             }
 
             var snapshot = SnapshotMapper.MapPawn(pawn, store);
+            store?.HasPendingEquip(pawn, tick);
             if (snapshot.IsCapableOfViolence && snapshot.CanEquipWeapons
                 && snapshot.RoleOverride is not (PawnRoleOverride.Ignore or PawnRoleOverride.LockCurrent))
             {
@@ -152,7 +153,13 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
                 return;
 
             var unreachableByPawn = new HashSet<int>?[pickupPawnCount];
-            var unreachablePawnIndices = new List<int>();
+            // The lookup currently contains only equipped and inventory weapons.
+            foreach (var weapon in weaponLookup.Values)
+            {
+                if (weapon.ParentHolder is Pawn_InventoryTracker inventory)
+                    CheckPickupReachability(weapon, inventory.pawn, inventory.pawn);
+            }
+
             foreach (var thing in map.listerThings.ThingsInGroup(ThingRequestGroup.Weapon))
             {
                 if (thing is not ThingWithComps weapon || !IsUnequippedCandidate(weapon)
@@ -161,19 +168,8 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
                     continue;
                 }
 
-                unreachablePawnIndices.Clear();
-                // CanReach uses RimWorld's traversal-aware region cache, including touch destinations.
-                for (int i = 0; i < pickupPawnCount; i++)
-                {
-                    if (!eligiblePickupPawns[i].Pawn.CanReach(weapon, PathEndMode.ClosestTouch, Danger.Some))
-                        unreachablePawnIndices.Add(i);
-                }
-                if (unreachablePawnIndices.Count == pickupPawnCount)
-                    continue;
-
-                ScanWeapon(weapon);
-                foreach (int i in unreachablePawnIndices)
-                    (unreachableByPawn[i] ??= new HashSet<int>()).Add(weapon.thingIDNumber);
+                if (CheckPickupReachability(weapon, weapon))
+                    ScanWeapon(weapon);
             }
 
             for (int i = 0; i < pickupPawnCount; i++)
@@ -183,6 +179,26 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
 
                 int snapshotIndex = eligiblePickupPawns[i].SnapshotIndex;
                 pawns[snapshotIndex] = pawns[snapshotIndex] with { UnreachableWeaponIds = unreachable };
+            }
+
+            bool CheckPickupReachability(ThingWithComps weapon, Thing target, Pawn? holder = null)
+            {
+                bool reachableByAnyPawn = false;
+                for (int i = 0; i < pickupPawnCount; i++)
+                {
+                    var pawn = eligiblePickupPawns[i].Pawn;
+                    // Equipping from one's own inventory requires no travel.
+                    if (pawn == holder || (!target.Position.IsForbidden(pawn)
+                        && pawn.CanReach(target, PathEndMode.ClosestTouch, Danger.Some)))
+                    {
+                        reachableByAnyPawn = true;
+                    }
+                    else
+                    {
+                        (unreachableByPawn[i] ??= new HashSet<int>()).Add(weapon.thingIDNumber);
+                    }
+                }
+                return reachableByAnyPawn;
             }
         }
 

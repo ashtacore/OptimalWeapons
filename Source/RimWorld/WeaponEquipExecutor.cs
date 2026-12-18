@@ -8,28 +8,19 @@ namespace OptimalWeapons.RimWorldIntegration;
 
 internal sealed class WeaponEquipExecutor
 {
-    private readonly record struct PendingEquip(Pawn Pawn, ThingWithComps Weapon, int? JobId);
-
-    private readonly Dictionary<int, PendingEquip> pending = new();
-
     public void TryExecuteActions(
         Map map, AssignmentConfig config, IReadOnlyList<SwapAction> actions,
         IReadOnlyDictionary<int, Pawn> pawns, IReadOnlyDictionary<int, ThingWithComps> weapons,
         IReadOnlyDictionary<int, WeaponAssignment> assignments)
     {
-        // Discard cancelled pickups when their job is no longer current.
-        foreach (var (pawnId, equip) in pending)
-        {
-            if (equip.Pawn.Map != map || equip.Pawn.CurJob?.loadID != equip.JobId)
-                pending.Remove(pawnId);
-        }
-
+        var store = OptimalWeaponsGameComponent.Current;
+        int tick = Find.TickManager.TicksGame;
         for (int i = 0; i < actions.Count; i++)
         {
             var action = actions[i];
             if (action.Kind == SwapActionKind.PairwiseSwap
                 || !pawns.TryGetValue(action.PrimaryPawnId, out var pawn) || pawn.Map != map
-                || pawn.jobs == null || pending.ContainsKey(action.PrimaryPawnId)
+                || pawn.jobs == null || store?.HasPendingEquip(pawn, tick) == true
                 || !weapons.TryGetValue(action.TargetWeaponId, out var weapon) || weapon.Destroyed
                 || !assignments.TryGetValue(action.PrimaryPawnId, out var assignment)
                 || pawn.equipment?.Primary?.thingIDNumber != assignment.CurrentWeaponId)
@@ -50,75 +41,66 @@ internal sealed class WeaponEquipExecutor
             if (action.Kind is not (SwapActionKind.EquipFromShelf or SwapActionKind.EquipFromGround))
                 continue;
 
-            var decision = EquipGuard.EvaluatePawn(pawn, config, weapon.Position);
-            if (decision == EquipTriggerDecision.Blocked || !WeaponFilter.IsSpawnedAndAllowed(weapon, map)
+            if (!WeaponFilter.IsSpawnedAndAllowed(weapon, map)
+                || weapon.Position.IsForbidden(pawn) || weapon.IsForbidden(pawn)
                 || !CanEquip(pawn, weapon, config) || !pawn.CanReach(weapon, PathEndMode.ClosestTouch, Danger.Some)
                 || !pawn.CanReserve(weapon))
             {
                 continue;
             }
 
+            var decision = EquipGuard.EvaluatePawn(pawn, config, weapon);
+            if (decision == EquipTriggerDecision.Blocked)
+                continue;
+
             var job = JobMaker.MakeJob(JobDefOf.Equip, weapon);
-            pending.Add(pawn.thingIDNumber, new PendingEquip(pawn, weapon, job.loadID));
-            StartEquipJob(pawn, job, decision);
+            StartEquipJob(pawn, job, weapon, decision);
         }
     }
 
-    public void NotifyWeaponEquipped(Pawn pawn, ThingWithComps equipment)
+    private static void StartEquipJob(Pawn pawn, Job job, ThingWithComps weapon, EquipTriggerDecision decision)
     {
-        int pawnId = pawn.thingIDNumber;
-        if (!pending.TryGetValue(pawnId, out var equip) || pawn.equipment?.Primary != equipment)
-            return;
-
-        var job = pawn.CurJob;
-        if (equip.JobId is int jobId && job?.loadID != jobId)
-            return;
-
-        // JobDriver_Equip can split a single item off its target stack immediately before AddEquipment.
-        if (equipment != equip.Weapon && !(job != null && job.def == JobDefOf.Equip && job.targetA.Thing == equip.Weapon
-            && equip.Weapon.Spawned && equip.Weapon.def == equipment.def && equip.Weapon.def.stackLimit > 1))
-        {
-            return;
-        }
-
-        pending.Remove(pawnId);
-        OptimalWeaponsGameComponent.Current?.RecordSwap(pawnId, Find.TickManager.TicksGame);
-    }
-
-    private static void StartEquipJob(Pawn pawn, Job job, EquipTriggerDecision decision) =>
+        OptimalWeaponsGameComponent.Current?.TrackEquip(pawn, weapon, job.loadID);
         pawn.jobs.StartJob(job, JobCondition.InterruptForced,
             resumeCurJobAfterwards: decision == EquipTriggerDecision.BoundedDetour,
             preToilReservationsCanFail: true);
+    }
 
     private void TryEquipFromInventory(
         Pawn pawn, ThingWithComps weapon, Pawn_InventoryTracker inventory, AssignmentConfig config)
     {
         Pawn holder = inventory.pawn;
         bool ownInventory = holder == pawn;
-        var decision = EquipGuard.EvaluatePawn(pawn, config, holder.Position);
-        if (decision == EquipTriggerDecision.Blocked || !CanEquip(pawn, weapon, config)
-            || weapon.IsForbidden(Faction.OfPlayer))
+        if ((!ownInventory && (!CanAccessHolder(pawn, holder)
+                || !pawn.CanReach(holder, PathEndMode.ClosestTouch, Danger.Some) || !pawn.CanReserve(holder)))
+            || !CanEquip(pawn, weapon, config) || weapon.IsForbidden(Faction.OfPlayer))
         {
             return;
         }
 
+        LocalTargetInfo pickupTarget = ownInventory ? new LocalTargetInfo(pawn.Position) : new LocalTargetInfo(holder);
+        var decision = EquipGuard.EvaluatePawn(pawn, config, pickupTarget);
+        if (decision == EquipTriggerDecision.Blocked)
+            return;
+
         if (ownInventory)
         {
-            EquipHeldWeapon(pawn, weapon, inventory);
+            if (EquipHeldWeapon(pawn, weapon, inventory))
+                OptimalWeaponsGameComponent.Current?.RecordSwap(pawn.thingIDNumber, Find.TickManager.TicksGame);
         }
-        else if (CanAccessHolder(pawn, holder)
-            && pawn.CanReach(holder, PathEndMode.ClosestTouch, Danger.Some) && pawn.CanReserve(holder))
+        else
         {
             // A moving inventory holder must not turn a bounded detour into a chase.
             var job = decision == EquipTriggerDecision.BoundedDetour
                 ? JobMaker.MakeJob(EquipJobDefOf.OptimalWeapons_EquipFromInventory, weapon, holder, holder.Position)
                 : JobMaker.MakeJob(EquipJobDefOf.OptimalWeapons_EquipFromInventory, weapon, holder);
-            StartEquipJob(pawn, job, decision);
+            StartEquipJob(pawn, job, weapon, decision);
         }
     }
 
     internal static bool CanAccessHolder(Pawn pawn, Pawn holder) =>
-        holder != pawn && holder.IsColonist && holder.Map == pawn.Map && EquipGuard.CanUseInventoryOf(holder);
+        holder != pawn && holder.IsColonist && holder.Map == pawn.Map && EquipGuard.CanUseInventoryOf(holder)
+        && !holder.Position.IsForbidden(pawn);
 
     public bool TryFinishInventoryPickup(Pawn pawn, Pawn holder, ThingWithComps weapon, AssignmentConfig config)
     {
@@ -147,7 +129,7 @@ internal sealed class WeaponEquipExecutor
             && WeaponEligibility.CanPawnUseWeapon(snapshot, SnapshotMapper.MapWeapon(weapon), config);
     }
 
-    private bool EquipHeldWeapon(Pawn pawn, ThingWithComps weapon, Pawn_InventoryTracker source)
+    private static bool EquipHeldWeapon(Pawn pawn, ThingWithComps weapon, Pawn_InventoryTracker source)
     {
         // Detach the replacement first so an old weapon cannot merge into its source stack.
         if (source.innerContainer.Take(weapon, 1) is not ThingWithComps replacement)
@@ -166,10 +148,7 @@ internal sealed class WeaponEquipExecutor
             return false;
         }
 
-        int pawnId = pawn.thingIDNumber;
-        pending.Add(pawnId, new PendingEquip(pawn, replacement, null));
         equipment.AddEquipment(replacement);
-        pending.Remove(pawnId);
         return equipment.Primary == replacement;
     }
 }

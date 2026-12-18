@@ -1,3 +1,4 @@
+using System;
 using OptimalWeapons.Domain;
 using RimWorld;
 using Verse;
@@ -7,7 +8,7 @@ namespace OptimalWeapons.RimWorldIntegration;
 
 public static class EquipGuard
 {
-    public static EquipTriggerDecision EvaluatePawn(Pawn pawn, AssignmentConfig config, IntVec3? targetWeaponCell)
+    public static EquipTriggerDecision EvaluatePawn(Pawn pawn, AssignmentConfig config, LocalTargetInfo pickupTarget)
     {
         if (!IsAvailable(pawn))
             return EquipTriggerDecision.Blocked;
@@ -15,28 +16,67 @@ public static class EquipGuard
         Job? job = pawn.CurJob;
         var pather = pawn.pather;
         bool moving = pather?.Moving == true;
-        float? detourCells = null;
+        var activity = Classify(job?.def, moving);
         // A detour requires a job that StartJob can suspend and subsequently resume.
-        if (config.EnableBoundedDetour && job?.def.suspendable == true && pather?.Moving == true
-            && targetWeaponCell is { IsValid: true } weaponCell && pather.Destination.IsValid)
+        bool canCheckDetour = activity == LowImportanceActivity.None && job?.def.suspendable == true
+            && moving && pickupTarget.IsValid && pather!.Destination.IsValid;
+        var decision = EquipTriggerPolicy.Evaluate(
+            pawn.Drafted, HasPlayerOrder(pawn), pawn.InMentalState,
+            IsEmergencyOrCombat(pawn, moving), IsProtectedWork(job?.def),
+            pawn.carryTracker?.CarriedThing != null, activity, canCheckDetour ? 0f : null, config);
+        if (decision != EquipTriggerDecision.BoundedDetour)
+            return decision;
+
+        IntVec3 start = pawn.Position;
+        var destination = pather!.Destination;
+        var destinationMode = destination.HasThing ? PathEndMode.ClosestTouch : PathEndMode.OnCell;
+        if (pather.curPath is { Found: true } currentPath)
         {
-            IntVec3 start = pawn.Position;
-            IntVec3 destination = pather.Destination.Cell;
-            detourCells = EquipTriggerPolicy.ComputeDetourDistance(
-                (start - weaponCell).LengthHorizontal,
-                (weaponCell - destination).LengthHorizontal,
-                (start - destination).LengthHorizontal);
+            destination = currentPath.LastNode;
+            destinationMode = PathEndMode.OnCell;
         }
 
-        return EquipTriggerPolicy.Evaluate(
-            pawn.Drafted, HasPlayerOrder(pawn), pawn.InMentalState,
-            IsEmergencyOrCombat(job, moving), IsProtectedWork(job?.def),
-            pawn.carryTracker?.CarriedThing != null, Classify(job?.def, moving), detourCells, config);
+        int maxDetour = Math.Max(0, config.MaxDetourCells);
+        float straightLine = EquipTriggerPolicy.ComputeDetourDistance(
+            (start - pickupTarget.Cell).LengthHorizontal,
+            (pickupTarget.Cell - destination.Cell).LengthHorizontal,
+            (start - destination.Cell).LengthHorizontal);
+        if (straightLine > maxDetour)
+            return EquipTriggerDecision.Blocked;
+
+        float detour = ComputePathDetour(pawn, pickupTarget, destination, destinationMode);
+        return detour <= maxDetour ? EquipTriggerDecision.BoundedDetour : EquipTriggerDecision.Blocked;
     }
+
+    private static float ComputePathDetour(
+        Pawn pawn, LocalTargetInfo pickupTarget, LocalTargetInfo destination, PathEndMode destinationMode)
+    {
+        var pathFinder = pawn.Map.pathFinder;
+        var traversal = TraverseParms.For(pawn, Danger.Some);
+        IntVec3 start = pawn.Position;
+        using var toPickup = pathFinder.FindPathNow(start, pickupTarget, traversal,
+            peMode: pickupTarget.HasThing ? PathEndMode.ClosestTouch : PathEndMode.OnCell);
+        if (!toPickup.Found)
+            return float.PositiveInfinity;
+
+        // Touch pickups can finish beside an occupied shelf or inventory holder.
+        return EquipTriggerPolicy.ComputeDetourDistance(
+            StepCount(toPickup),
+            DistanceFrom(toPickup.LastNode),
+            DistanceFrom(start));
+
+        float DistanceFrom(IntVec3 from)
+        {
+            using var path = pathFinder.FindPathNow(from, destination, traversal, peMode: destinationMode);
+            return path.Found ? StepCount(path) : float.PositiveInfinity;
+        }
+    }
+
+    private static int StepCount(PawnPath path) => Math.Max(0, path.NodesReversed.Count - 1);
 
     internal static bool CanUseInventoryOf(Pawn holder) =>
         IsAvailable(holder) && !holder.Drafted && !holder.InMentalState && !HasPlayerOrder(holder)
-        && !IsEmergencyOrCombat(holder.CurJob) && !IsProtectedWork(holder.CurJob?.def);
+        && !IsEmergencyOrCombat(holder) && !IsProtectedWork(holder.CurJob?.def);
 
     internal static bool IsAvailable(Pawn pawn) =>
         pawn.Spawned && !pawn.Dead && !pawn.Downed && !pawn.IsBurning() && pawn.Awake();
@@ -62,13 +102,20 @@ public static class EquipGuard
     private static bool IsProtectedWork(JobDef? def) =>
         def == JobDefOf.Refuel || def == JobDefOf.RefuelAtomic || def == JobDefOf.TendPatient;
 
-    private static bool IsEmergencyOrCombat(Job? job, bool walkingToBed = false)
+    private static bool IsEmergencyOrCombat(Pawn pawn, bool walkingToBed = false)
     {
+        // ShouldSeekMedicalRest includes ShouldSeekMedicalRestUrgent in RimWorld 1.7.
+        if (HealthAIUtility.ShouldSeekMedicalRest(pawn))
+            return true;
+
+        Job? job = pawn.CurJob;
         if (job == null)
             return false;
 
         var work = job.workGiverDef;
-        if (work?.emergency == true || work?.workType == WorkTypeDefOf.Doctor
+        if (job.locomotionUrgency >= LocomotionUrgency.Sprint || job.exitMapOnArrival || job.restUntilHealed
+            || (job.def == JobDefOf.LayDown && job.targetA.Thing is Building_Bed { Medical: true })
+            || work?.emergency == true || work?.workType == WorkTypeDefOf.Doctor
             || work?.workType == WorkTypeDefOf.Firefighter)
         {
             return true;
