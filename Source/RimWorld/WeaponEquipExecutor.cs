@@ -116,6 +116,7 @@ internal sealed class WeaponEquipExecutor
 
     private static bool CanStartSwap(Pawn pawn, AssignmentConfig config) =>
         !EquipGuard.IsSwapJob(pawn.CurJob?.def)
+        && !pawn.mindState.MeleeThreatStillThreat
         && EquipGuard.EvaluatePawn(pawn, config, LocalTargetInfo.Invalid) == EquipTriggerDecision.LowImportanceJob;
 
     private static bool CanWalkToPartner(Pawn walker, Pawn partner) =>

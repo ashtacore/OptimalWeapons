@@ -129,7 +129,7 @@ public sealed class JobDriver_PairwiseSwap : JobDriver
     {
         try
         {
-            if (equipment.Primary == null && weapon is { Destroyed: false, Spawned: false, ParentHolder: null })
+            if (equipment.Primary == null && IsDetached(weapon))
                 equipment.GetDirectlyHeldThings().TryAdd(weapon, canMergeWithExistingStacks: false);
         }
         catch (Exception exception)
@@ -137,9 +137,29 @@ public sealed class JobDriver_PairwiseSwap : JobDriver
             Log.Error($"[OptimalWeapons] Error restoring {weapon} to {equipment.pawn} during swap rollback: {exception}");
         }
 
-        if (!WeaponSwapJob.HoldsPrimary(equipment.pawn, weapon))
-            Log.Error($"[OptimalWeapons] Could not restore {weapon} to {equipment.pawn} after a failed swap.");
+        if (!IsDetached(weapon))
+            return;
+
+        // If a callback filled the primary slot or rejected the restore, never leave the original weapon orphaned.
+        bool secured = false;
+        try
+        {
+            secured = equipment.pawn.inventory?.innerContainer.TryAdd(weapon, canMergeWithExistingStacks: false) == true;
+        }
+        catch (Exception exception)
+        {
+            Log.Error($"[OptimalWeapons] Error securing {weapon} in {equipment.pawn}'s inventory during swap rollback: {exception}");
+        }
+
+        if (!secured && IsDetached(weapon) && equipment.pawn.Map is { } map)
+            secured = GenPlace.TryPlaceThing(weapon, equipment.pawn.Position, map, ThingPlaceMode.Near);
+
+        if (!secured && IsDetached(weapon))
+            Log.Error($"[OptimalWeapons] Could not restore or place {weapon} for {equipment.pawn} after a failed swap.");
     }
+
+    private static bool IsDetached(ThingWithComps weapon) =>
+        weapon is { Destroyed: false, Spawned: false, ParentHolder: null };
 }
 
 public sealed class JobDriver_WaitForWeaponSwap : JobDriver
@@ -171,6 +191,7 @@ internal static class WeaponSwapJob
 
     internal static bool CanContinue(Pawn pawn, Map map, int startTick) =>
         EquipGuard.IsAvailable(pawn) && pawn.Map == map && !pawn.Drafted && !pawn.InMentalState
-        && pawn.mindState.lastHarmTick < startTick && !EquipGuard.HasPlayerOrder(pawn)
+        && pawn.mindState.lastHarmTick < startTick && pawn.mindState.lastMeleeThreatHarmTick < startTick
+        && !EquipGuard.HasPlayerOrder(pawn)
         && !EquipGuard.IsEmergencyOrCombat(pawn, walkingToBed: pawn.pather?.Moving == true, allowCurrentSwap: true);
 }
