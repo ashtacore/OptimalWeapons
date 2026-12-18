@@ -116,8 +116,9 @@ internal static class WeaponScorerTests
             float steel = Score(weapon with { MaterialMultiplier = 1f });
             float wood = Score(weapon with { MaterialMultiplier = 0.7f });
 
-            Require(plasteel > steel && steel > wood,
-                $"The {weapon.Kind} combat score should increase with the supplied material multiplier.");
+            Require(MathF.Abs(plasteel - steel * 1.25f) < 1e-4f
+                && MathF.Abs(wood - steel * 0.7f) < 1e-4f,
+                $"The {weapon.Kind} combat score should scale linearly (applied once) with MaterialMultiplier.");
         }
     }
 
