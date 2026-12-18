@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using OptimalWeapons.Domain;
 using static OptimalWeapons.Tests.TestRunner;
 
@@ -139,6 +140,38 @@ internal static class WeaponMatcherTests
         var alreadyEquipped = owner with { EquippedWeaponId = 1, EquippedWeaponKind = WeaponKind.Melee };
         var retained = WeaponMatcher.MatchWeapons([alreadyEquipped], [persona], defaults, 0);
         AssertAssignment(retained[0], 1, WeaponAssignmentStatus.Unchanged);
+    }
+
+    public static void AssignsWeaponToPawnWhoCanReachIt()
+    {
+        var weapon = Blade(1, 20);
+        var stronger = Fighter(1, 20) with { UnreachableWeaponIds = new HashSet<int> { weapon.WeaponId } };
+        var weaker = Fighter(2, 5);
+
+        var result = WeaponMatcher.MatchWeapons([stronger, weaker], [weapon], AssignmentConfig.Defaults, 0);
+
+        AssertAssignment(result[0], null, WeaponAssignmentStatus.NoEligibleWeapon);
+        AssertAssignment(result[1], weapon.WeaponId, WeaponAssignmentStatus.EquipUnarmed);
+    }
+
+    public static void ExistingPersonaBondBlocksSecondUnbondedPersona()
+    {
+        var bonded = Fighter(1, 12) with { HasBondedPersonaWeapon = true };
+        var persona = Blade(1, 40) with { IsUnbondedPersona = true };
+        var ordinary = Blade(2, 10);
+        var config = AssignmentConfig.Defaults with { AllowUnbondedPersona = true };
+
+        var optedIn = WeaponMatcher.MatchWeapons([bonded with { HasBondedPersonaWeapon = false }],
+            [ordinary, persona], config, 0);
+        AssertAssignment(optedIn[0], persona.WeaponId, WeaponAssignmentStatus.EquipUnarmed);
+
+        var blocked = WeaponMatcher.MatchWeapons([bonded], [ordinary, persona], config, 0);
+        AssertAssignment(blocked[0], ordinary.WeaponId, WeaponAssignmentStatus.EquipUnarmed);
+
+        var alreadyEquipped = bonded with { EquippedWeaponId = persona.WeaponId, EquippedWeaponKind = WeaponKind.Melee };
+        var retained = WeaponMatcher.MatchWeapons([alreadyEquipped],
+            [ordinary, persona with { Location = WeaponLocationKind.Equipped, OwnerPawnId = bonded.PawnId }], config, 0);
+        AssertAssignment(retained[0], persona.WeaponId, WeaponAssignmentStatus.Unchanged);
     }
 
     public static void ZeroSightBlocksRangedFallbackUnlessForced()

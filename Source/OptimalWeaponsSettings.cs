@@ -22,6 +22,8 @@ public sealed class OptimalWeaponsSettings : ModSettings
     public bool AllowUnbondedPersona = Defaults.AllowUnbondedPersona;
     public bool ExcludeExplosivesAndUtility = Defaults.ExcludeExplosivesAndUtility;
     public bool ExcludeImprovisedWeapons = Defaults.ExcludeImprovisedWeapons;
+    public bool IncludeSlaves = Defaults.IncludeSlaves;
+    public bool IncludeTemporaryColonists = Defaults.IncludeTemporaryColonists;
     public bool DebugLogging = false;
 
     public override void ExposeData()
@@ -42,6 +44,8 @@ public sealed class OptimalWeaponsSettings : ModSettings
         Scribe_Values.Look(ref AllowUnbondedPersona, nameof(AllowUnbondedPersona), Defaults.AllowUnbondedPersona);
         Scribe_Values.Look(ref ExcludeExplosivesAndUtility, nameof(ExcludeExplosivesAndUtility), Defaults.ExcludeExplosivesAndUtility);
         Scribe_Values.Look(ref ExcludeImprovisedWeapons, nameof(ExcludeImprovisedWeapons), Defaults.ExcludeImprovisedWeapons);
+        Scribe_Values.Look(ref IncludeSlaves, nameof(IncludeSlaves), Defaults.IncludeSlaves);
+        Scribe_Values.Look(ref IncludeTemporaryColonists, nameof(IncludeTemporaryColonists), Defaults.IncludeTemporaryColonists);
         Scribe_Values.Look(ref DebugLogging, nameof(DebugLogging), false);
     }
 
@@ -62,5 +66,7 @@ public sealed class OptimalWeaponsSettings : ModSettings
         AllowUnbondedPersona = AllowUnbondedPersona,
         ExcludeExplosivesAndUtility = ExcludeExplosivesAndUtility,
         ExcludeImprovisedWeapons = ExcludeImprovisedWeapons,
+        IncludeSlaves = IncludeSlaves,
+        IncludeTemporaryColonists = IncludeTemporaryColonists,
     }.Normalized();
 }
