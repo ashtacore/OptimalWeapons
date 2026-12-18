@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
 using OptimalWeapons.Domain;
 using RimWorld;
@@ -25,6 +26,8 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
     {
     }
 
+    public IReadOnlyList<PawnSnapshot> LatestPawns { get; private set; } = Array.Empty<PawnSnapshot>();
+    public IReadOnlyList<WeaponSnapshot> LatestWeapons { get; private set; } = Array.Empty<WeaponSnapshot>();
     public IReadOnlyList<WeaponAssignment> LatestAssignments { get; private set; } = Array.Empty<WeaponAssignment>();
     // These are plans from the last scan. Executors must validate live pawns and weapons before acting.
     public IReadOnlyList<SwapAction> LatestActions { get; private set; } = Array.Empty<SwapAction>();
@@ -32,6 +35,40 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
         new Dictionary<int, ThingWithComps>();
 
     public void MarkDirty() => dirty = true;
+
+    internal static void OnSettingsChanged(AssignmentConfig config)
+    {
+        if (Verse.Current.Game == null)
+            return;
+
+        var store = OptimalWeaponsGameComponent.Current;
+        foreach (var loadedMap in Find.Maps)
+        {
+            if (loadedMap.GetComponent<OptimalWeaponsMapComponent>() is { } component)
+            {
+                component.MarkDirty();
+                component.LatestActions = Array.Empty<SwapAction>();
+            }
+
+            if (store == null)
+                continue;
+
+            foreach (var pawn in loadedMap.mapPawns.FreeColonistsSpawned)
+                store.CancelDisallowedJobs(pawn, config);
+            foreach (var pawn in loadedMap.mapPawns.SlavesOfColonySpawned)
+                store.CancelDisallowedJobs(pawn, config);
+        }
+    }
+
+    internal void Recalculate()
+    {
+        int tick = Find.TickManager.TicksGame;
+        Evaluate(tick);
+        lastEvaluationTick = tick;
+        dirty = false;
+    }
+
+    internal Pawn? GetScannedPawn(int pawnId) => scannedPawns.GetValueOrDefault(pawnId);
 
     public void NotifyWeaponEquipped(Pawn pawn, ThingWithComps eq)
     {
@@ -62,11 +99,7 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
         int tick = Find.TickManager.TicksGame;
         long elapsed = (long)tick - lastEvaluationTick;
         if (elapsed >= (dirty ? DirtyMinIntervalTicks : EvalIntervalTicks))
-        {
-            lastEvaluationTick = tick;
-            dirty = false;
-            Evaluate(tick);
-        }
+            Recalculate();
 
         if ((long)tick - lastEquipTick >= EquipIntervalTicks)
         {
@@ -82,6 +115,7 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
         var config = settings?.ToDomainConfig() ?? AssignmentConfig.Defaults;
         var store = OptimalWeaponsGameComponent.Current;
         var pawns = new List<PawnSnapshot>();
+        List<PawnSnapshot>? excludedLodgers = null;
         var pawnsById = new Dictionary<int, Pawn>();
         var eligiblePickupPawns = new List<(Pawn Pawn, int SnapshotIndex)>();
         var weapons = new List<WeaponSnapshot>();
@@ -103,9 +137,13 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
         foreach (var assignment in assignments)
             byPawn.Add(assignment.PawnId, assignment);
 
+        if (excludedLodgers != null)
+            pawns.AddRange(excludedLodgers);
+        LatestPawns = pawns.AsReadOnly();
+        LatestWeapons = weapons.AsReadOnly();
         LatestAssignments = assignments;
         LatestActions = actions;
-        WeaponLookup = weaponLookup;
+        WeaponLookup = new ReadOnlyDictionary<int, ThingWithComps>(weaponLookup);
         assignmentsByPawn = byPawn;
         scannedPawns = pawnsById;
         if (settings?.DebugLogging == true)
@@ -114,13 +152,17 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
         void ScanPawn(Pawn pawn)
         {
             if (pawn.Dead || !pawn.IsColonist || (!config.IncludeSlaves && pawn.IsSlave)
-                || (!config.IncludeTemporaryColonists && pawn.IsQuestLodger())
                 || !pawnsById.TryAdd(pawn.thingIDNumber, pawn))
             {
                 return;
             }
 
             var snapshot = SnapshotMapper.MapPawn(pawn, store);
+            if (!config.IncludeTemporaryColonists && pawn.IsQuestLodger())
+            {
+                (excludedLodgers ??= new()).Add(snapshot);
+                return;
+            }
             store?.HasPendingEquip(pawn, tick);
             if (snapshot.IsCapableOfViolence && snapshot.CanEquipWeapons
                 && snapshot.RoleOverride is not (PawnRoleOverride.Ignore or PawnRoleOverride.LockCurrent))
@@ -143,8 +185,10 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
 
         bool IsUnequippedCandidate(ThingWithComps weapon) =>
             WeaponFilter.IsCandidateWeapon(weapon)
-            && !(config.ExcludeImprovisedWeapons && WeaponFilter.IsImprovisedWeapon(weapon))
-            && !(config.ExcludeExplosivesAndUtility && WeaponFilter.IsExplosiveOrUtility(weapon));
+            && !WeaponEligibility.IsBlacklisted(weapon.def.defName, config)
+            && (WeaponEligibility.IsWhitelisted(weapon.def.defName, config)
+                || (!(config.ExcludeImprovisedWeapons && WeaponFilter.IsImprovisedWeapon(weapon))
+                    && !(config.ExcludeExplosivesAndUtility && WeaponFilter.IsExplosiveOrUtility(weapon))));
 
         void ScanSpawnedWeapons()
         {
@@ -178,7 +222,10 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
                     continue;
 
                 int snapshotIndex = eligiblePickupPawns[i].SnapshotIndex;
-                pawns[snapshotIndex] = pawns[snapshotIndex] with { UnreachableWeaponIds = unreachable };
+                pawns[snapshotIndex] = pawns[snapshotIndex] with
+                {
+                    UnreachableWeaponIds = new ReadOnlySet<int>(unreachable),
+                };
             }
 
             bool CheckPickupReachability(ThingWithComps weapon, Thing target, Pawn? holder = null)

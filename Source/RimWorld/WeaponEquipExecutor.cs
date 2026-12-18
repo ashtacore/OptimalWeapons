@@ -180,7 +180,7 @@ internal sealed class WeaponEquipExecutor
             && EquipHeldWeapon(pawn, weapon, inventory);
     }
 
-    private static bool CanEquip(Pawn pawn, ThingWithComps weapon, AssignmentConfig config)
+    internal static bool CanEquip(Pawn pawn, ThingWithComps weapon, AssignmentConfig config)
     {
         if (pawn.equipment == null || !pawn.IsColonist || (!config.IncludeSlaves && pawn.IsSlave)
             || (!config.IncludeTemporaryColonists && pawn.IsQuestLodger())

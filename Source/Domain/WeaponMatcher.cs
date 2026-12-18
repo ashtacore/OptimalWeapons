@@ -6,22 +6,30 @@ namespace OptimalWeapons.Domain;
 
 public static class WeaponMatcher
 {
-    public static float ComputeEffectiveShooterAccuracy(PawnSnapshot pawn)
+    public static float ComputeEffectiveShooterAccuracy(PawnSnapshot pawn) =>
+        ComputeEffectiveShooterAccuracy(pawn, AssignmentConfig.Defaults);
+
+    public static float ComputeEffectiveShooterAccuracy(PawnSnapshot pawn, AssignmentConfig config)
     {
         double skill = Math.Clamp(pawn.ShootingSkill, 0, 20) / 20.0;
-        double sight = float.IsFinite(pawn.PermanentSightCapacity) ? Math.Max(0f, pawn.PermanentSightCapacity) : 1f;
+        double sight = float.IsFinite(pawn.PermanentSightCapacity) ? Math.Clamp(pawn.PermanentSightCapacity, 0f, 1.5f) : 1f;
+        double effectiveSight = Math.Clamp(1.0 + (sight - 1.0) * config.NormalizedPermanentSightWeight, 0.0, 1.5);
         double accuracyStat = float.IsFinite(pawn.ShootingAccuracyStat) && pawn.ShootingAccuracyStat > 0f
             ? pawn.ShootingAccuracyStat : 1f;
         double traitAdjustment = (pawn.IsCarefulShooter ? 0.2 : 0.0) - (pawn.IsTriggerHappy ? 0.2 : 0.0);
-        return (float)Math.Clamp((skill + traitAdjustment) * sight * accuracyStat, 0.0, 1.0);
+        return (float)Math.Clamp((skill + traitAdjustment) * effectiveSight * accuracyStat, 0.0, 1.0);
     }
 
-    public static float ScoreWeaponForPawn(PawnSnapshot pawn, WeaponProfile profile, WeaponKind assignedRole)
+    public static float ScoreWeaponForPawn(PawnSnapshot pawn, WeaponProfile profile, WeaponKind assignedRole) =>
+        ScoreWeaponForPawn(pawn, profile, assignedRole, AssignmentConfig.Defaults);
+
+    private static float ScoreWeaponForPawn(
+        PawnSnapshot pawn, WeaponProfile profile, WeaponKind assignedRole, AssignmentConfig config)
     {
         double multiplier;
         if (profile.Kind == WeaponKind.Ranged)
         {
-            double accuracy = ComputeEffectiveShooterAccuracy(pawn);
+            double accuracy = ComputeEffectiveShooterAccuracy(pawn, config);
             double precisionWeight = accuracy * accuracy * (3.0 - 2.0 * accuracy);
             double affinity = (1.0 - precisionWeight) * profile.RateOfFireAffinity
                 + precisionWeight * profile.PrecisionDamageAffinity;
@@ -61,7 +69,7 @@ public static class WeaponMatcher
             var current = pawn.EquippedWeaponId is int id ? weaponsById.GetValueOrDefault(id) : null;
             var currentKind = current?.Weapon.Kind ?? pawn.EquippedWeaponKind;
             float currentScore = current is not null && (role ?? currentKind) is WeaponKind scoringRole
-                ? ScoreWeaponForPawn(pawn, current.Profile, scoringRole) : 0f;
+                ? ScoreWeaponForPawn(pawn, current.Profile, scoringRole, normalized) : 0f;
             var status = roles[i].Reason switch
             {
                 RoleAssignmentReason.Excluded => WeaponAssignmentStatus.Excluded,
@@ -72,7 +80,10 @@ public static class WeaponMatcher
             bool fixedAssignment = status != WeaponAssignmentStatus.NoEligibleWeapon;
             bool keepLockedWeapon = status == WeaponAssignmentStatus.Locked;
             assignments[i] = new(pawn.PawnId, role, keepLockedWeapon ? pawn.EquippedWeaponId : null,
-                keepLockedWeapon ? currentScore : 0f, pawn.EquippedWeaponId, currentScore, status);
+                keepLockedWeapon ? currentScore : 0f, pawn.EquippedWeaponId, currentScore, status)
+            {
+                RoleReason = roles[i].Reason,
+            };
 
             if (fixedAssignment)
             {
@@ -106,7 +117,7 @@ public static class WeaponMatcher
         {
             bool betterWeaponExists = available.Any(candidate => candidate.Weapon.Kind == row.Role
                 && WeaponEligibility.CanPawnUseWeapon(row.Pawn, candidate.Weapon, normalized)
-                && ScoreWeaponForPawn(row.Pawn, candidate.Profile, row.Role) > row.CurrentScore);
+                && ScoreWeaponForPawn(row.Pawn, candidate.Profile, row.Role, normalized) > row.CurrentScore);
             assignments[row.Index] = assignments[row.Index] with
             {
                 TargetWeaponId = row.Pawn.EquippedWeaponId,
@@ -116,7 +127,7 @@ public static class WeaponMatcher
         }
 
         if (active.Count == 0 || available.Length == 0)
-            return assignments;
+            return Array.AsReadOnly(assignments);
 
         // Column ordering breaks otherwise indistinguishable ties independently of snapshot enumeration.
         active.Sort((left, right) => left.Pawn.PawnId.CompareTo(right.Pawn.PawnId));
@@ -137,7 +148,7 @@ public static class WeaponMatcher
 
                 bool isCurrent = weapon.WeaponId == row.Pawn.EquippedWeaponId;
                 bool matchesRole = weapon.Kind == row.Role;
-                float score = ScoreWeaponForPawn(row.Pawn, candidate.Profile, row.Role);
+                float score = ScoreWeaponForPawn(row.Pawn, candidate.Profile, row.Role, normalized);
                 bool improvesRole = row.CurrentKind != row.Role && matchesRole;
                 if (!isCurrent && row.CurrentEligible && !improvesRole)
                 {
@@ -182,12 +193,12 @@ public static class WeaponMatcher
             assignments[row.Index] = assignments[row.Index] with
             {
                 TargetWeaponId = target.Weapon.WeaponId,
-                TargetScore = ScoreWeaponForPawn(row.Pawn, target.Profile, row.Role),
+                TargetScore = ScoreWeaponForPawn(row.Pawn, target.Profile, row.Role, normalized),
                 Status = status,
             };
         }
 
-        return assignments;
+        return Array.AsReadOnly(assignments);
     }
 
     private static int LocationPreference(WeaponLocationKind location, bool isCurrent) => isCurrent ? 4 : location switch

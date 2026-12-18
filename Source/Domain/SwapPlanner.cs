@@ -115,7 +115,7 @@ public static class SwapPlanner
             }
         }
 
-        return InActionOrder(actions).ToArray();
+        return System.Array.AsReadOnly(InActionOrder(actions).ToArray());
 
         void AddAction(SwapAction action)
         {
