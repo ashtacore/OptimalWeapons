@@ -53,7 +53,10 @@ internal sealed class WeaponEquipExecutor
             if (decision == EquipTriggerDecision.Blocked)
                 continue;
 
-            var job = JobMaker.MakeJob(JobDefOf.Equip, weapon);
+            var jobDef = decision == EquipTriggerDecision.BoundedDetour
+                ? EquipJobDefOf.OptimalWeapons_BoundedEquip
+                : JobDefOf.Equip;
+            var job = JobMaker.MakeJob(jobDef, weapon);
             StartEquipJob(pawn, job, weapon, decision);
         }
     }
@@ -156,6 +159,7 @@ internal sealed class WeaponEquipExecutor
 [DefOf]
 internal static class EquipJobDefOf
 {
+    public static JobDef OptimalWeapons_BoundedEquip = null!;
     public static JobDef OptimalWeapons_EquipFromInventory = null!;
 
     static EquipJobDefOf() => DefOfHelper.EnsureInitializedInCtor(typeof(EquipJobDefOf));

@@ -125,7 +125,9 @@ public static class EquipGuard
         // Vanilla LayDown is marked casualInterruptible=false even on the walk to the bed.
         return !def.playerInterruptible || (!def.casualInterruptible && !(walkingToBed && def == JobDefOf.LayDown))
             || job.bill is Bill_Medical || job.verbToUse != null
-            || def == JobDefOf.Equip || def == JobDefOf.AttackMelee || def == JobDefOf.AttackStatic
+            || def == JobDefOf.Equip || def == EquipJobDefOf.OptimalWeapons_BoundedEquip
+            || def == EquipJobDefOf.OptimalWeapons_EquipFromInventory
+            || def == JobDefOf.AttackMelee || def == JobDefOf.AttackStatic
             || def == JobDefOf.UseVerbOnThing || def == JobDefOf.UseVerbOnThingStatic
             || def == JobDefOf.UseVerbOnThingStaticReserve || def == JobDefOf.SocialFight
             || def == JobDefOf.Wait_Combat || def == JobDefOf.ManTurret
