@@ -102,7 +102,11 @@ public static class EquipGuard
     private static bool IsProtectedWork(JobDef? def) =>
         def == JobDefOf.Refuel || def == JobDefOf.RefuelAtomic || def == JobDefOf.TendPatient;
 
-    private static bool IsEmergencyOrCombat(Pawn pawn, bool walkingToBed = false)
+    internal static bool IsSwapJob(JobDef? def) =>
+        def != null && (def == EquipJobDefOf.OptimalWeapons_PairwiseSwap
+            || def == EquipJobDefOf.OptimalWeapons_WaitForWeaponSwap);
+
+    internal static bool IsEmergencyOrCombat(Pawn pawn, bool walkingToBed = false, bool allowCurrentSwap = false)
     {
         // ShouldSeekMedicalRest includes ShouldSeekMedicalRestUrgent in RimWorld 1.7.
         if (HealthAIUtility.ShouldSeekMedicalRest(pawn))
@@ -122,8 +126,11 @@ public static class EquipGuard
         }
 
         var def = job.def;
+        bool isSwap = IsSwapJob(def);
         // Vanilla LayDown is marked casualInterruptible=false even on the walk to the bed.
-        return !def.playerInterruptible || (!def.casualInterruptible && !(walkingToBed && def == JobDefOf.LayDown))
+        bool allowCasualInterruption = def.casualInterruptible || (walkingToBed && def == JobDefOf.LayDown)
+            || (allowCurrentSwap && isSwap);
+        return !def.playerInterruptible || !allowCasualInterruption || (isSwap && !allowCurrentSwap)
             || job.bill is Bill_Medical || job.verbToUse != null
             || def == JobDefOf.Equip || def == EquipJobDefOf.OptimalWeapons_BoundedEquip
             || def == EquipJobDefOf.OptimalWeapons_EquipFromInventory

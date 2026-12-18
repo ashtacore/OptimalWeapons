@@ -18,13 +18,25 @@ internal sealed class WeaponEquipExecutor
         for (int i = 0; i < actions.Count; i++)
         {
             var action = actions[i];
-            if (action.Kind == SwapActionKind.PairwiseSwap
-                || !pawns.TryGetValue(action.PrimaryPawnId, out var pawn) || pawn.Map != map
+            if (!pawns.TryGetValue(action.PrimaryPawnId, out var pawn) || pawn.Map != map
                 || pawn.jobs == null || store?.HasPendingEquip(pawn, tick) == true
                 || !weapons.TryGetValue(action.TargetWeaponId, out var weapon) || weapon.Destroyed
                 || !assignments.TryGetValue(action.PrimaryPawnId, out var assignment)
                 || pawn.equipment?.Primary?.thingIDNumber != assignment.CurrentWeaponId)
             {
+                continue;
+            }
+
+            if (action.Kind == SwapActionKind.PairwiseSwap)
+            {
+                if (action.SecondaryPawnId is int partnerId && pawns.TryGetValue(partnerId, out var partner)
+                    && partner != pawn && partner.Map == map && partner.jobs != null
+                    && store?.HasPendingEquip(partner, tick) != true
+                    && action.SecondaryTargetWeaponId is int outgoingId
+                    && weapons.TryGetValue(outgoingId, out var outgoing))
+                {
+                    TryStartPairwiseSwap(pawn, outgoing, partner, weapon, config);
+                }
                 continue;
             }
 
@@ -60,6 +72,58 @@ internal sealed class WeaponEquipExecutor
             StartEquipJob(pawn, job, weapon, decision);
         }
     }
+
+    private static void TryStartPairwiseSwap(
+        Pawn pawn, ThingWithComps outgoing, Pawn partner, ThingWithComps incoming, AssignmentConfig config)
+    {
+        if (!CanStartSwap(pawn, config) || !CanStartSwap(partner, config)
+            || !WeaponSwapJob.HoldsPrimary(pawn, outgoing) || !WeaponSwapJob.HoldsPrimary(partner, incoming)
+            || !CanReceiveSwapWeapon(pawn, incoming, config) || !CanReceiveSwapWeapon(partner, outgoing, config))
+        {
+            return;
+        }
+
+        if (!CanWalkToPartner(pawn, partner))
+        {
+            if (!CanWalkToPartner(partner, pawn))
+                return;
+
+            (pawn, partner) = (partner, pawn);
+            (outgoing, incoming) = (incoming, outgoing);
+        }
+
+        var waitJob = JobMaker.MakeJob(EquipJobDefOf.OptimalWeapons_WaitForWeaponSwap, pawn, outgoing, incoming);
+        int waitJobId = waitJob.loadID;
+        bool walkerStarted = false;
+        try
+        {
+            partner.jobs.StartJob(waitJob, JobCondition.InterruptForced, preToilReservationsCanFail: true);
+            if (partner.CurJob?.loadID != waitJobId || !CanStartSwap(pawn, config))
+                return;
+
+            var walkJob = JobMaker.MakeJob(EquipJobDefOf.OptimalWeapons_PairwiseSwap, partner, incoming, outgoing);
+            int walkJobId = walkJob.loadID;
+            pawn.jobs.StartJob(walkJob, JobCondition.InterruptForced, preToilReservationsCanFail: true);
+            walkerStarted = pawn.CurJob?.loadID == walkJobId;
+        }
+        finally
+        {
+            // Reservation failure can end the walker job before its toils and finish action are set up.
+            if (!walkerStarted && partner.CurJob?.loadID == waitJobId)
+                partner.jobs.EndCurrentJob(JobCondition.Incompletable, startNewJob: false);
+        }
+    }
+
+    private static bool CanStartSwap(Pawn pawn, AssignmentConfig config) =>
+        !EquipGuard.IsSwapJob(pawn.CurJob?.def)
+        && EquipGuard.EvaluatePawn(pawn, config, LocalTargetInfo.Invalid) == EquipTriggerDecision.LowImportanceJob;
+
+    private static bool CanWalkToPartner(Pawn walker, Pawn partner) =>
+        !partner.Position.IsForbidden(walker)
+        && walker.CanReach(partner, PathEndMode.ClosestTouch, Danger.Some) && walker.CanReserve(partner);
+
+    internal static bool CanReceiveSwapWeapon(Pawn pawn, ThingWithComps weapon, AssignmentConfig config) =>
+        !weapon.IsForbidden(Faction.OfPlayer) && CanEquip(pawn, weapon, config);
 
     private static void StartEquipJob(Pawn pawn, Job job, ThingWithComps weapon, EquipTriggerDecision decision)
     {
@@ -161,6 +225,8 @@ internal static class EquipJobDefOf
 {
     public static JobDef OptimalWeapons_BoundedEquip = null!;
     public static JobDef OptimalWeapons_EquipFromInventory = null!;
+    public static JobDef OptimalWeapons_PairwiseSwap = null!;
+    public static JobDef OptimalWeapons_WaitForWeaponSwap = null!;
 
     static EquipJobDefOf() => DefOfHelper.EnsureInitializedInCtor(typeof(EquipJobDefOf));
 }
