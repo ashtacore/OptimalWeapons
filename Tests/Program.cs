@@ -50,6 +50,14 @@ internal static class TestRunner
             (nameof(WeaponMatcherTests.UsesFallbacksOnlyWhenRoleWeaponsAreScarce), WeaponMatcherTests.UsesFallbacksOnlyWhenRoleWeaponsAreScarce),
             (nameof(WeaponMatcherTests.FindsBothRoleMatchesWhenOnePawnHasFewerOptions), WeaponMatcherTests.FindsBothRoleMatchesWhenOnePawnHasFewerOptions),
             (nameof(WeaponMatcherTests.BreaksEqualScoreTiesByLocationAndId), WeaponMatcherTests.BreaksEqualScoreTiesByLocationAndId),
+            (nameof(SwapPlannerTests.OrdersActionsBySourcePriority), SwapPlannerTests.OrdersActionsBySourcePriority),
+            (nameof(SwapPlannerTests.OpenChainWaitsForCurrentWeaponToBeReleased), SwapPlannerTests.OpenChainWaitsForCurrentWeaponToBeReleased),
+            (nameof(SwapPlannerTests.ExchangesTwoEquippedWeaponsAtomically), SwapPlannerTests.ExchangesTwoEquippedWeaponsAtomically),
+            (nameof(SwapPlannerTests.PrefersAnEligibleUnassignedShelfBuffer), SwapPlannerTests.PrefersAnEligibleUnassignedShelfBuffer),
+            (nameof(SwapPlannerTests.ThreePawnCycleConvergesInTwoArmedExchanges), SwapPlannerTests.ThreePawnCycleConvergesInTwoArmedExchanges),
+            (nameof(SwapPlannerTests.SkipsAnExchangeThatWouldLendARangedWeaponToAZeroSightPawn), SwapPlannerTests.SkipsAnExchangeThatWouldLendARangedWeaponToAZeroSightPawn),
+            (nameof(SwapPlannerTests.AnUnarmedPawnCannotDisarmAHolder), SwapPlannerTests.AnUnarmedPawnCannotDisarmAHolder),
+            (nameof(SwapPlannerTests.ReservesWeaponsAndAllParticipatingPawnsAcrossThePass), SwapPlannerTests.ReservesWeaponsAndAllParticipatingPawnsAcrossThePass),
         ];
 
         int failed = 0;
