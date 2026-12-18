@@ -12,6 +12,7 @@ public sealed class OptimalWeaponsSettings : ModSettings
     public bool ShootingPassionForcesRanged = Defaults.ShootingPassionForcesRanged;
     public bool MajorMeleePassionForcesMelee = Defaults.MajorMeleePassionForcesMelee;
     public bool MajorMeleeBeatsShootingPassion = Defaults.MajorMeleeBeatsShootingPassion;
+    public bool SingleColonistUsesBestCombat = Defaults.SingleColonistUsesBestCombat;
     public float TargetRangedRatio = Defaults.TargetRangedRatio;
     public int MinMeleeCount = Defaults.MinMeleeCount;
     public int SmallColonyMinMeleeCount = Defaults.SmallColonyMinMeleeCount;
@@ -31,6 +32,7 @@ public sealed class OptimalWeaponsSettings : ModSettings
         Scribe_Values.Look(ref ShootingPassionForcesRanged, nameof(ShootingPassionForcesRanged), Defaults.ShootingPassionForcesRanged);
         Scribe_Values.Look(ref MajorMeleePassionForcesMelee, nameof(MajorMeleePassionForcesMelee), Defaults.MajorMeleePassionForcesMelee);
         Scribe_Values.Look(ref MajorMeleeBeatsShootingPassion, nameof(MajorMeleeBeatsShootingPassion), Defaults.MajorMeleeBeatsShootingPassion);
+        Scribe_Values.Look(ref SingleColonistUsesBestCombat, nameof(SingleColonistUsesBestCombat), Defaults.SingleColonistUsesBestCombat);
         Scribe_Values.Look(ref TargetRangedRatio, nameof(TargetRangedRatio), Defaults.TargetRangedRatio);
         Scribe_Values.Look(ref MinMeleeCount, nameof(MinMeleeCount), Defaults.MinMeleeCount);
         Scribe_Values.Look(ref SmallColonyMinMeleeCount, nameof(SmallColonyMinMeleeCount), Defaults.SmallColonyMinMeleeCount);
@@ -50,6 +52,7 @@ public sealed class OptimalWeaponsSettings : ModSettings
         ShootingPassionForcesRanged = ShootingPassionForcesRanged,
         MajorMeleePassionForcesMelee = MajorMeleePassionForcesMelee,
         MajorMeleeBeatsShootingPassion = MajorMeleeBeatsShootingPassion,
+        SingleColonistUsesBestCombat = SingleColonistUsesBestCombat,
         TargetRangedRatio = TargetRangedRatio,
         MinMeleeCount = MinMeleeCount,
         SmallColonyMinMeleeCount = SmallColonyMinMeleeCount,

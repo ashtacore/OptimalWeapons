@@ -11,6 +11,7 @@ public sealed record AssignmentConfig
     public bool ShootingPassionForcesRanged { get; init; } = true;
     public bool MajorMeleePassionForcesMelee { get; init; } = true;
     public bool MajorMeleeBeatsShootingPassion { get; init; } = false;
+    public bool SingleColonistUsesBestCombat { get; init; } = true;
     public float TargetRangedRatio { get; init; } = 0.75f;
     public int MinMeleeCount { get; init; } = 2;
     public int SmallColonyMinMeleeCount { get; init; } = 1;
