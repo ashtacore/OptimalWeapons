@@ -25,7 +25,8 @@ All rules and thresholds are designed to be configurable in Mod Settings. By def
 - **Dangerous & utility weapon exclusions:** Single-use explosives (e.g., Doomsday/Triple rocket launchers), grenades/launchers, and improvised non-weapons (logs, beer bottles) are excluded by default (configurable).
 - **Pawn & item constraints:** Excludes pawns incapable of violence and children too young to equip weapons from both assignment and ratio counts; respects forbidden items, biocoded weapons, and bonded persona weapons (never auto-equips unbonded persona weapons unless explicitly opted in).
 - **Stability (hysteresis):** Ignores temporary injuries and requires a configurable minimum score improvement + cooldown before reassigning, avoiding constant weapon musical chairs.
-- **Per-pawn controls:** Lock a pawn's current weapon or override their role (`Auto`, `Force Ranged`, `Force Melee`, `Ignore`).
+- **Weapons overview:** Open the colony's **Weapons** tab to review assignments, lock a pawn's current weapon, or override their role (`Auto`, `Force Ranged`, `Force Melee`, `Ignore`).
+- **Custom weapon lists:** In Mod Settings, search for weapons to add to the blacklist or whitelist. Whitelisting bypasses the explosive, utility, and improvised filters. The blacklist takes priority.
 
 ## Low-Disruption Equipping & Always-Armed Swaps
 
@@ -42,8 +43,6 @@ OptimalWeapons inspects weapons equipped by colonists, in colonist inventories, 
 - `Tests/` — `net10.0` console test suite covering pure scoring, role hierarchy, tie-breakers, hysteresis, and 2-pawn swap planning.
 
 ## Build and Test
-
-*(Once the initial C# project scaffolding is landed in Milestone 1)*
 
 - Requires **RimWorld 1.7**, **Harmony 3**, and **.NET 10 SDK**.
 - Default paths can be overridden with MSBuild properties `RimWorldDir` and `HarmonyDir`.
