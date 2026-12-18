@@ -14,5 +14,8 @@
     <Compile Include="../Source/Domain/WeaponSnapshot.cs" Link="Domain/WeaponSnapshot.cs" />
     <Compile Include="../Source/Domain/WeaponProfile.cs" Link="Domain/WeaponProfile.cs" />
     <Compile Include="../Source/Domain/WeaponScorer.cs" Link="Domain/WeaponScorer.cs" />
+    <Compile Include="../Source/Domain/WeaponAssignment.cs" Link="Domain/WeaponAssignment.cs" />
+    <Compile Include="../Source/Domain/WeaponEligibility.cs" Link="Domain/WeaponEligibility.cs" />
+    <Compile Include="../Source/Domain/WeaponMatcher.cs" Link="Domain/WeaponMatcher.cs" />
   </ItemGroup>
 </Project>

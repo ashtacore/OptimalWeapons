@@ -36,6 +36,18 @@ internal static class TestRunner
             (nameof(WeaponScorerTests.InvalidMaterialMultipliersUseNeutralScore), WeaponScorerTests.InvalidMaterialMultipliersUseNeutralScore),
             (nameof(WeaponScorerTests.MalformedInputsProduceFiniteNonNegativeMetrics), WeaponScorerTests.MalformedInputsProduceFiniteNonNegativeMetrics),
             (nameof(WeaponScorerTests.DisplayNamesDoNotChangeTheProfile), WeaponScorerTests.DisplayNamesDoNotChangeTheProfile),
+            (nameof(WeaponMatcherTests.PairsShootersBySkill), WeaponMatcherTests.PairsShootersBySkill),
+            (nameof(WeaponMatcherTests.PermanentSightChangesPairing), WeaponMatcherTests.PermanentSightChangesPairing),
+            (nameof(WeaponMatcherTests.ShooterTraitsChangePairing), WeaponMatcherTests.ShooterTraitsChangePairing),
+            (nameof(WeaponMatcherTests.BestMeleeWeaponGoesToStrongerFighter), WeaponMatcherTests.BestMeleeWeaponGoesToStrongerFighter),
+            (nameof(WeaponMatcherTests.HysteresisSuppressesOnlyMarginalUpgrades), WeaponMatcherTests.HysteresisSuppressesOnlyMarginalUpgrades),
+            (nameof(WeaponMatcherTests.HysteresisDoesNotBlockArmingOrRoleCorrection), WeaponMatcherTests.HysteresisDoesNotBlockArmingOrRoleCorrection),
+            (nameof(WeaponMatcherTests.CooldownReservesWeaponUntilExpiry), WeaponMatcherTests.CooldownReservesWeaponUntilExpiry),
+            (nameof(WeaponMatcherTests.AppliesWeaponUseRestrictions), WeaponMatcherTests.AppliesWeaponUseRestrictions),
+            (nameof(WeaponMatcherTests.ProtectsLockedPawnsEquipment), WeaponMatcherTests.ProtectsLockedPawnsEquipment),
+            (nameof(WeaponMatcherTests.UsesFallbacksOnlyWhenRoleWeaponsAreScarce), WeaponMatcherTests.UsesFallbacksOnlyWhenRoleWeaponsAreScarce),
+            (nameof(WeaponMatcherTests.FindsBothRoleMatchesWhenOnePawnHasFewerOptions), WeaponMatcherTests.FindsBothRoleMatchesWhenOnePawnHasFewerOptions),
+            (nameof(WeaponMatcherTests.BreaksEqualScoreTiesByLocationAndId), WeaponMatcherTests.BreaksEqualScoreTiesByLocationAndId),
         ];
 
         int failed = 0;
