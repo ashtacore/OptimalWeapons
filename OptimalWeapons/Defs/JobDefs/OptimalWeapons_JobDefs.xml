@@ -14,4 +14,22 @@
     <suspendable>false</suspendable>
     <casualInterruptible>false</casualInterruptible>
   </JobDef>
+
+  <JobDef>
+    <defName>OptimalWeapons_PairwiseSwap</defName>
+    <driverClass>OptimalWeapons.RimWorldIntegration.JobDriver_PairwiseSwap</driverClass>
+    <reportString>trading weapons with TargetA.</reportString>
+    <suspendable>false</suspendable>
+    <casualInterruptible>false</casualInterruptible>
+    <allowOpportunisticPrefix>false</allowOpportunisticPrefix>
+  </JobDef>
+
+  <JobDef>
+    <defName>OptimalWeapons_WaitForWeaponSwap</defName>
+    <driverClass>OptimalWeapons.RimWorldIntegration.JobDriver_WaitForWeaponSwap</driverClass>
+    <reportString>waiting to trade weapons with TargetA.</reportString>
+    <suspendable>false</suspendable>
+    <casualInterruptible>false</casualInterruptible>
+    <allowOpportunisticPrefix>false</allowOpportunisticPrefix>
+  </JobDef>
 </Defs>
