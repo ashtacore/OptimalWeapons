@@ -114,7 +114,7 @@ internal sealed class OptimalWeaponsSettingsWindow
     private void DrawWeaponList(string name, List<string> entries)
     {
         if (listing.ButtonText($"Add to {name}"))
-            OpenWeaponPicker(entries);
+            Find.WindowStack.Add(new Dialog_WeaponDefPicker($"Add weapon to {name.ToLowerInvariant()}", entries));
 
         int removeIndex = -1;
         for (int i = 0; i < entries.Count; i++)
@@ -132,18 +132,122 @@ internal sealed class OptimalWeaponsSettingsWindow
         if (removeIndex >= 0)
             entries.RemoveAt(removeIndex);
     }
+}
 
-    private static void OpenWeaponPicker(List<string> entries)
+internal sealed class Dialog_WeaponDefPicker : Window
+{
+    private const float RowHeight = 48f;
+    private readonly string title;
+    private readonly List<string> entries;
+    private readonly List<(string DefName, string Label)> weapons;
+    private readonly List<(string DefName, string Label)> matches;
+    private string search = string.Empty;
+    private Vector2 scroll;
+
+    public override Vector2 InitialSize => new(Math.Min(460f, UI.screenWidth), Math.Min(560f, UI.screenHeight));
+
+    public Dialog_WeaponDefPicker(string title, List<string> entries)
     {
-        var options = DefDatabase<ThingDef>.AllDefsListForReading
+        this.title = title;
+        this.entries = entries;
+        doCloseX = true;
+        closeOnClickedOutside = true;
+        absorbInputAroundWindow = true;
+
+        weapons = DefDatabase<ThingDef>.AllDefsListForReading
             .Where(def => def.IsWeapon && !entries.Contains(def.defName))
             .Select(def => (DefName: def.defName, Label: def.LabelCap.ToString()))
             .OrderBy(item => item.Label, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(item => item.DefName, StringComparer.Ordinal)
-            .Select(item => new FloatMenuOption($"{item.Label} ({item.DefName})", () => entries.Add(item.DefName)))
             .ToList();
-        if (options.Count == 0)
-            options.Add(new FloatMenuOption("No more weapons to add", null));
-        Find.WindowStack.Add(new FloatMenu(options));
+        matches = new(weapons);
+    }
+
+    public override void DoWindowContents(Rect inRect)
+    {
+        var font = Text.Font;
+        var anchor = Text.Anchor;
+        var color = GUI.color;
+        bool wordWrap = Text.WordWrap;
+        try
+        {
+            Text.Anchor = TextAnchor.MiddleLeft;
+            Text.WordWrap = false;
+            Text.Font = GameFont.Medium;
+            Widgets.Label(new Rect(inRect.x, inRect.y, inRect.width - 36f, 32f), title);
+
+            Text.Font = GameFont.Small;
+            Widgets.Label(new Rect(inRect.x, inRect.y + 40f, 58f, 30f), "Search");
+            string query = Widgets.TextField(new Rect(inRect.x + 62f, inRect.y + 40f, inRect.width - 62f, 30f), search);
+            if (query != search)
+            {
+                search = query;
+                scroll = default;
+                matches.Clear();
+                string term = query.Trim();
+                foreach (var weapon in weapons)
+                {
+                    if (weapon.Label.Contains(term, StringComparison.CurrentCultureIgnoreCase)
+                        || weapon.DefName.Contains(term, StringComparison.OrdinalIgnoreCase))
+                        matches.Add(weapon);
+                }
+            }
+
+            var viewport = new Rect(inRect.x, inRect.y + 80f, inRect.width, inRect.height - 80f);
+            if (matches.Count == 0)
+            {
+                Widgets.Label(new Rect(viewport.x, viewport.y, viewport.width, 30f),
+                    weapons.Count == 0 ? "No more weapons to add." : "No weapons match your search.");
+                return;
+            }
+
+            string? selected = DrawMatches(viewport, color);
+            if (selected != null)
+            {
+                entries.Add(selected);
+                Close();
+            }
+        }
+        finally
+        {
+            Text.Font = font;
+            Text.Anchor = anchor;
+            Text.WordWrap = wordWrap;
+            GUI.color = color;
+        }
+    }
+
+    private string? DrawMatches(Rect viewport, Color color)
+    {
+        var view = new Rect(0f, 0f, viewport.width - 18f, matches.Count * RowHeight);
+        Widgets.BeginScrollView(viewport, ref scroll, view);
+        try
+        {
+            int first = Math.Max(0, (int)(scroll.y / RowHeight));
+            int end = Math.Min(matches.Count, Mathf.CeilToInt((scroll.y + viewport.height) / RowHeight));
+            for (int i = first; i < end; i++)
+            {
+                var (defName, label) = matches[i];
+                var row = new Rect(0f, i * RowHeight, view.width, RowHeight);
+                Widgets.DrawHighlightIfMouseover(row);
+                Widgets.Label(new Rect(6f, row.y + 2f, row.width - 12f, 24f), label);
+
+                Text.Font = GameFont.Tiny;
+                GUI.color = new Color(color.r, color.g, color.b, color.a * 0.7f);
+                Widgets.Label(new Rect(6f, row.y + 24f, row.width - 12f, 22f), $"({defName})");
+                GUI.color = color;
+                Text.Font = GameFont.Small;
+
+                TooltipHandler.TipRegion(row, $"{label} ({defName})");
+                if (Widgets.ButtonInvisible(row))
+                    return defName;
+            }
+        }
+        finally
+        {
+            Widgets.EndScrollView();
+        }
+
+        return null;
     }
 }
