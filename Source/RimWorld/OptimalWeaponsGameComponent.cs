@@ -122,7 +122,8 @@ public sealed class OptimalWeaponsGameComponent : GameComponent
         public void ExposeData()
         {
             Scribe_Values.Look(ref WeaponId, nameof(WeaponId));
-            Scribe_Values.Look(ref WeaponDefName, nameof(WeaponDefName));
+            Scribe_Values.Look(ref WeaponDefName, nameof(WeaponDefName), string.Empty);
+            WeaponDefName ??= string.Empty;
             Scribe_Values.Look(ref JobId, nameof(JobId));
             Scribe_Values.Look(ref DispatchTick, nameof(DispatchTick));
         }
