@@ -6,5 +6,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Source/Domain/AssignmentConfig.cs" Link="Domain/AssignmentConfig.cs" />
+    <Compile Include="../Source/Domain/WeaponKind.cs" Link="Domain/WeaponKind.cs" />
+    <Compile Include="../Source/Domain/WeaponSnapshot.cs" Link="Domain/WeaponSnapshot.cs" />
+    <Compile Include="../Source/Domain/WeaponProfile.cs" Link="Domain/WeaponProfile.cs" />
+    <Compile Include="../Source/Domain/WeaponScorer.cs" Link="Domain/WeaponScorer.cs" />
   </ItemGroup>
 </Project>

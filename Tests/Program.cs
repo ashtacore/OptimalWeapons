@@ -14,6 +14,16 @@ internal static class TestRunner
             (nameof(ReplacesNonFiniteRatios), ReplacesNonFiniteRatios),
             (nameof(ClampsAssignmentLimits), ClampsAssignmentLimits),
             (nameof(PreservesValidOverrides), PreservesValidOverrides),
+            (nameof(WeaponScorerTests.DistinguishesBurstWeaponsFromPrecisionWeapons), WeaponScorerTests.DistinguishesBurstWeaponsFromPrecisionWeapons),
+            (nameof(WeaponScorerTests.UsesInterShotTimingAndWeightedAccuracy), WeaponScorerTests.UsesInterShotTimingAndWeightedAccuracy),
+            (nameof(WeaponScorerTests.ArmorPenetrationIncreasesCombatScore), WeaponScorerTests.ArmorPenetrationIncreasesCombatScore),
+            (nameof(WeaponScorerTests.ConditionPenalizesOnlyWeaponsBelowHalfHealth), WeaponScorerTests.ConditionPenalizesOnlyWeaponsBelowHalfHealth),
+            (nameof(WeaponScorerTests.HigherMeleeDpsAndQualityIncreaseCombatScore), WeaponScorerTests.HigherMeleeDpsAndQualityIncreaseCombatScore),
+            (nameof(WeaponScorerTests.ExplicitMaterialMultiplierScalesCombatScore), WeaponScorerTests.ExplicitMaterialMultiplierScalesCombatScore),
+            (nameof(WeaponScorerTests.NeutralMultipliersPreserveScoresFromEvaluatedStats), WeaponScorerTests.NeutralMultipliersPreserveScoresFromEvaluatedStats),
+            (nameof(WeaponScorerTests.InvalidMaterialMultipliersUseNeutralScore), WeaponScorerTests.InvalidMaterialMultipliersUseNeutralScore),
+            (nameof(WeaponScorerTests.MalformedInputsProduceFiniteNonNegativeMetrics), WeaponScorerTests.MalformedInputsProduceFiniteNonNegativeMetrics),
+            (nameof(WeaponScorerTests.DisplayNamesDoNotChangeTheProfile), WeaponScorerTests.DisplayNamesDoNotChangeTheProfile),
         ];
 
         int failed = 0;
