@@ -14,6 +14,16 @@ internal static class TestRunner
             (nameof(ReplacesNonFiniteRatios), ReplacesNonFiniteRatios),
             (nameof(ClampsAssignmentLimits), ClampsAssignmentLimits),
             (nameof(PreservesValidOverrides), PreservesValidOverrides),
+            (nameof(RoleAssignerTests.ZeroSightPrecedesShootingPassion), RoleAssignerTests.ZeroSightPrecedesShootingPassion),
+            (nameof(RoleAssignerTests.BrawlerPrecedesShootingPassion), RoleAssignerTests.BrawlerPrecedesShootingPassion),
+            (nameof(RoleAssignerTests.PassionPrecedenceRespectsSettings), RoleAssignerTests.PassionPrecedenceRespectsSettings),
+            (nameof(RoleAssignerTests.SingleColonistUsesSkillsThenPassionsThenTraits), RoleAssignerTests.SingleColonistUsesSkillsThenPassionsThenTraits),
+            (nameof(RoleAssignerTests.SmallColoniesReserveOneMeleeSlotForTheBestCandidate), RoleAssignerTests.SmallColoniesReserveOneMeleeSlotForTheBestCandidate),
+            (nameof(RoleAssignerTests.LargeColoniesRoundUpRangedTargetAndCountExistingMelee), RoleAssignerTests.LargeColoniesRoundUpRangedTargetAndCountExistingMelee),
+            (nameof(RoleAssignerTests.PacifistsAndChildrenAreExcludedBeforeOverridesAndRatios), RoleAssignerTests.PacifistsAndChildrenAreExcludedBeforeOverridesAndRatios),
+            (nameof(RoleAssignerTests.OverridesTakePrecedenceAndArmedLocksFillRatioSlots), RoleAssignerTests.OverridesTakePrecedenceAndArmedLocksFillRatioSlots),
+            (nameof(RoleAssignerTests.UnarmedLocksCountAsEligibleAndRemainUnarmed), RoleAssignerTests.UnarmedLocksCountAsEligibleAndRemainUnarmed),
+            (nameof(RoleAssignerTests.PawnIdBreaksTiesRegardlessOfInputOrder), RoleAssignerTests.PawnIdBreaksTiesRegardlessOfInputOrder),
             (nameof(WeaponScorerTests.DistinguishesBurstWeaponsFromPrecisionWeapons), WeaponScorerTests.DistinguishesBurstWeaponsFromPrecisionWeapons),
             (nameof(WeaponScorerTests.UsesInterShotTimingAndWeightedAccuracy), WeaponScorerTests.UsesInterShotTimingAndWeightedAccuracy),
             (nameof(WeaponScorerTests.ArmorPenetrationIncreasesCombatScore), WeaponScorerTests.ArmorPenetrationIncreasesCombatScore),
@@ -113,7 +123,7 @@ internal static class TestRunner
         Equal(custom, custom.Normalized(), "Valid custom assignment rules");
     }
 
-    private static void Equal<T>(T expected, T actual, string description)
+    internal static void Equal<T>(T expected, T actual, string description)
     {
         if (!EqualityComparer<T>.Default.Equals(expected, actual))
         {
