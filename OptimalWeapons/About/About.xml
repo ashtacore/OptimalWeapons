@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetaData>
+  <name>OptimalWeapons</name>
+  <author>ashtacore</author>
+  <packageId>ashtacore.optimalweapons</packageId>
+  <supportedVersions>
+    <li>1.7</li>
+  </supportedVersions>
+  <loadAfter>
+    <li>brrainz.harmony</li>
+    <li>Ludeon.RimWorld</li>
+  </loadAfter>
+  <description>Automatic weapon assignment for colonists based on configurable combat roles and weapon rules.</description>
+</ModMetaData>
