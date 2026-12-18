@@ -17,5 +17,7 @@
     <Compile Include="../Source/Domain/WeaponAssignment.cs" Link="Domain/WeaponAssignment.cs" />
     <Compile Include="../Source/Domain/WeaponEligibility.cs" Link="Domain/WeaponEligibility.cs" />
     <Compile Include="../Source/Domain/WeaponMatcher.cs" Link="Domain/WeaponMatcher.cs" />
+    <Compile Include="../Source/Domain/SwapAction.cs" Link="Domain/SwapAction.cs" />
+    <Compile Include="../Source/Domain/SwapPlanner.cs" Link="Domain/SwapPlanner.cs" />
   </ItemGroup>
 </Project>
