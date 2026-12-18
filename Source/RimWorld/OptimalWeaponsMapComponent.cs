@@ -12,10 +12,14 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
 {
     public const int EvalIntervalTicks = 250;
     private const int DirtyMinIntervalTicks = 30;
+    private const int EquipIntervalTicks = 60;
 
     private int lastEvaluationTick = int.MinValue;
+    private int lastEquipTick = int.MinValue;
     private bool dirty;
+    private readonly WeaponEquipExecutor equipExecutor = new();
     private Dictionary<int, WeaponAssignment> assignmentsByPawn = new();
+    private Dictionary<int, Pawn> scannedPawns = new();
 
     public OptimalWeaponsMapComponent(Map map) : base(map)
     {
@@ -28,6 +32,16 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
         new Dictionary<int, ThingWithComps>();
 
     public void MarkDirty() => dirty = true;
+
+    public void NotifyWeaponEquipped(Pawn pawn, ThingWithComps eq)
+    {
+        equipExecutor.NotifyWeaponEquipped(pawn, eq);
+        MarkDirty();
+    }
+
+    internal bool TryFinishInventoryPickup(Pawn pawn, Pawn holder, ThingWithComps weapon) =>
+        equipExecutor.TryFinishInventoryPickup(
+            pawn, holder, weapon, OptimalWeaponsMod.Settings?.ToDomainConfig() ?? AssignmentConfig.Defaults);
 
     public WeaponAssignment? GetAssignmentForPawn(int pawnId) => assignmentsByPawn.GetValueOrDefault(pawnId);
 
@@ -47,12 +61,19 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
     {
         int tick = Find.TickManager.TicksGame;
         long elapsed = (long)tick - lastEvaluationTick;
-        if (elapsed < (dirty ? DirtyMinIntervalTicks : EvalIntervalTicks))
-            return;
+        if (elapsed >= (dirty ? DirtyMinIntervalTicks : EvalIntervalTicks))
+        {
+            lastEvaluationTick = tick;
+            dirty = false;
+            Evaluate(tick);
+        }
 
-        lastEvaluationTick = tick;
-        dirty = false;
-        Evaluate(tick);
+        if ((long)tick - lastEquipTick >= EquipIntervalTicks)
+        {
+            lastEquipTick = tick;
+            var config = OptimalWeaponsMod.Settings?.ToDomainConfig() ?? AssignmentConfig.Defaults;
+            equipExecutor.TryExecuteActions(map, config, LatestActions, scannedPawns, WeaponLookup, assignmentsByPawn);
+        }
     }
 
     private void Evaluate(int tick)
@@ -61,7 +82,7 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
         var config = settings?.ToDomainConfig() ?? AssignmentConfig.Defaults;
         var store = OptimalWeaponsGameComponent.Current;
         var pawns = new List<PawnSnapshot>();
-        var scannedPawnIds = new HashSet<int>();
+        var pawnsById = new Dictionary<int, Pawn>();
         var eligiblePickupPawns = new List<(Pawn Pawn, int SnapshotIndex)>();
         var weapons = new List<WeaponSnapshot>();
         var weaponLookup = new Dictionary<int, ThingWithComps>();
@@ -86,6 +107,7 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
         LatestActions = actions;
         WeaponLookup = weaponLookup;
         assignmentsByPawn = byPawn;
+        scannedPawns = pawnsById;
         if (settings?.DebugLogging == true)
             Log.Message($"[OptimalWeapons] Scanned {pawns.Count} pawns and {weapons.Count} weapons on map {map.uniqueID}. Planned {actions.Count} actions.");
 
@@ -93,7 +115,7 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
         {
             if (pawn.Dead || !pawn.IsColonist || (!config.IncludeSlaves && pawn.IsSlave)
                 || (!config.IncludeTemporaryColonists && pawn.IsQuestLodger())
-                || !scannedPawnIds.Add(pawn.thingIDNumber))
+                || !pawnsById.TryAdd(pawn.thingIDNumber, pawn))
             {
                 return;
             }

@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Source/Domain/AssignmentConfig.cs" Link="Domain/AssignmentConfig.cs" />
+    <Compile Include="../Source/Domain/EquipTriggerPolicy.cs" Link="Domain/EquipTriggerPolicy.cs" />
     <Compile Include="../Source/Domain/PawnRoleTypes.cs" Link="Domain/PawnRoleTypes.cs" />
     <Compile Include="../Source/Domain/PawnSnapshot.cs" Link="Domain/PawnSnapshot.cs" />
     <Compile Include="../Source/Domain/PawnRoleAssignment.cs" Link="Domain/PawnRoleAssignment.cs" />

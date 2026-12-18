@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <JobDef>
+    <defName>OptimalWeapons_EquipFromInventory</defName>
+    <driverClass>OptimalWeapons.RimWorldIntegration.JobDriver_EquipFromInventory</driverClass>
+    <reportString>equipping TargetA from TargetB's inventory.</reportString>
+    <suspendable>false</suspendable>
+    <casualInterruptible>false</casualInterruptible>
+  </JobDef>
+</Defs>

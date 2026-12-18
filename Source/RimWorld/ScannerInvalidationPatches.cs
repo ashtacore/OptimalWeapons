@@ -21,7 +21,12 @@ internal static class ScannerInvalidationPatches
     [HarmonyPatch(typeof(Pawn_EquipmentTracker), nameof(Pawn_EquipmentTracker.AddEquipment), typeof(ThingWithComps))]
     private static class EquipmentAdded
     {
-        private static void Postfix(Pawn_EquipmentTracker __instance) => MarkColonistMapDirty(__instance.pawn);
+        private static void Postfix(Pawn_EquipmentTracker __instance, ThingWithComps __0, bool __runOriginal)
+        {
+            Pawn pawn = __instance.pawn;
+            if (__runOriginal && pawn.IsColonist)
+                pawn.MapHeld?.GetComponent<OptimalWeaponsMapComponent>()?.NotifyWeaponEquipped(pawn, __0);
+        }
     }
 
     [HarmonyPatch(typeof(Pawn_EquipmentTracker), nameof(Pawn_EquipmentTracker.Notify_EquipmentRemoved), typeof(ThingWithComps))]
