@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+/OptimalWeapons/Assemblies/
+.vs/
+.idea/
+*.user
+*.suo
+*.zip
+*.rws
+*.log
