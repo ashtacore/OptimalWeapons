@@ -18,6 +18,12 @@ public sealed record AssignmentConfig
     public float MinScoreImprovementRatio { get; init; } = 0.10f;
     public int SwapCooldownTicks { get; init; } = 15000;
     public int MaxDetourCells { get; init; } = 12;
+    public bool TriggerOnCleaning { get; init; } = true;
+    public bool TriggerOnHauling { get; init; } = true;
+    public bool TriggerOnGoingToBed { get; init; } = true;
+    public bool TriggerOnSocializingOrJoy { get; init; } = true;
+    public bool TriggerOnIdleOrWandering { get; init; } = true;
+    public bool EnableBoundedDetour { get; init; } = true;
     public bool AllowUnbondedPersona { get; init; } = false;
     public bool ExcludeExplosivesAndUtility { get; init; } = true;
     public bool ExcludeImprovisedWeapons { get; init; } = true;

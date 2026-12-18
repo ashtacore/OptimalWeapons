@@ -19,6 +19,12 @@ public sealed class OptimalWeaponsSettings : ModSettings
     public float MinScoreImprovementRatio = Defaults.MinScoreImprovementRatio;
     public int SwapCooldownTicks = Defaults.SwapCooldownTicks;
     public int MaxDetourCells = Defaults.MaxDetourCells;
+    public bool TriggerOnCleaning = Defaults.TriggerOnCleaning;
+    public bool TriggerOnHauling = Defaults.TriggerOnHauling;
+    public bool TriggerOnGoingToBed = Defaults.TriggerOnGoingToBed;
+    public bool TriggerOnSocializingOrJoy = Defaults.TriggerOnSocializingOrJoy;
+    public bool TriggerOnIdleOrWandering = Defaults.TriggerOnIdleOrWandering;
+    public bool EnableBoundedDetour = Defaults.EnableBoundedDetour;
     public bool AllowUnbondedPersona = Defaults.AllowUnbondedPersona;
     public bool ExcludeExplosivesAndUtility = Defaults.ExcludeExplosivesAndUtility;
     public bool ExcludeImprovisedWeapons = Defaults.ExcludeImprovisedWeapons;
@@ -41,6 +47,12 @@ public sealed class OptimalWeaponsSettings : ModSettings
         Scribe_Values.Look(ref MinScoreImprovementRatio, nameof(MinScoreImprovementRatio), Defaults.MinScoreImprovementRatio);
         Scribe_Values.Look(ref SwapCooldownTicks, nameof(SwapCooldownTicks), Defaults.SwapCooldownTicks);
         Scribe_Values.Look(ref MaxDetourCells, nameof(MaxDetourCells), Defaults.MaxDetourCells);
+        Scribe_Values.Look(ref TriggerOnCleaning, nameof(TriggerOnCleaning), Defaults.TriggerOnCleaning);
+        Scribe_Values.Look(ref TriggerOnHauling, nameof(TriggerOnHauling), Defaults.TriggerOnHauling);
+        Scribe_Values.Look(ref TriggerOnGoingToBed, nameof(TriggerOnGoingToBed), Defaults.TriggerOnGoingToBed);
+        Scribe_Values.Look(ref TriggerOnSocializingOrJoy, nameof(TriggerOnSocializingOrJoy), Defaults.TriggerOnSocializingOrJoy);
+        Scribe_Values.Look(ref TriggerOnIdleOrWandering, nameof(TriggerOnIdleOrWandering), Defaults.TriggerOnIdleOrWandering);
+        Scribe_Values.Look(ref EnableBoundedDetour, nameof(EnableBoundedDetour), Defaults.EnableBoundedDetour);
         Scribe_Values.Look(ref AllowUnbondedPersona, nameof(AllowUnbondedPersona), Defaults.AllowUnbondedPersona);
         Scribe_Values.Look(ref ExcludeExplosivesAndUtility, nameof(ExcludeExplosivesAndUtility), Defaults.ExcludeExplosivesAndUtility);
         Scribe_Values.Look(ref ExcludeImprovisedWeapons, nameof(ExcludeImprovisedWeapons), Defaults.ExcludeImprovisedWeapons);
@@ -63,6 +75,12 @@ public sealed class OptimalWeaponsSettings : ModSettings
         MinScoreImprovementRatio = MinScoreImprovementRatio,
         SwapCooldownTicks = SwapCooldownTicks,
         MaxDetourCells = MaxDetourCells,
+        TriggerOnCleaning = TriggerOnCleaning,
+        TriggerOnHauling = TriggerOnHauling,
+        TriggerOnGoingToBed = TriggerOnGoingToBed,
+        TriggerOnSocializingOrJoy = TriggerOnSocializingOrJoy,
+        TriggerOnIdleOrWandering = TriggerOnIdleOrWandering,
+        EnableBoundedDetour = EnableBoundedDetour,
         AllowUnbondedPersona = AllowUnbondedPersona,
         ExcludeExplosivesAndUtility = ExcludeExplosivesAndUtility,
         ExcludeImprovisedWeapons = ExcludeImprovisedWeapons,
