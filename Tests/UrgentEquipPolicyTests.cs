@@ -176,6 +176,10 @@ internal static class UrgentEquipPolicyTests
         Equal<SwapAction?>(new(SwapActionKind.PairwiseSwap, 2, 102, 1, 101),
             SwapPlanner.PlanActionForPawn(pawns, weapons, assignments, urgentConfig, 2),
             "The second shooter can equip the first shooter's rifle directly");
+
+        var equipAll = SwapPlanner.PlanNextActions(pawns, weapons, assignments, urgentConfig, prioritizeUnarmedFirst: true);
+        Equal(new SwapAction(SwapActionKind.PairwiseSwap, 1, 101, 2, 102), equipAll.Single(),
+            "Equip All exchanges the rifles directly despite the weak shelf spare");
     }
 
     internal static void SinglePawnUrgentSwapWaitsForShelfPickupInOpenChain()

@@ -111,20 +111,24 @@ public static class SwapPlanner
         var cycles = FindCycles(holders);
         if (cycles.Count > 0)
         {
-            var targetedWeapons = assignments.Where(assignment => assignment.TargetWeaponId.HasValue)
-                .Select(assignment => assignment.TargetWeaponId.GetValueOrDefault()).ToHashSet();
-            var spares = weapons.Where(weapon => weapon.Location == WeaponLocationKind.ShelfOrStockpile
-                    && !reservedWeapons.Contains(weapon.WeaponId) && !targetedWeapons.Contains(weapon.WeaponId))
-                .OrderByDescending(weapon => WeaponScorer.Profile(weapon).BaseCombatScore)
-                .ThenBy(weapon => weapon.WeaponId)
-                .ToArray();
+            WeaponSnapshot[]? spares = null;
+            if (!prioritizeUnarmedFirst)
+            {
+                var targetedWeapons = assignments.Where(assignment => assignment.TargetWeaponId.HasValue)
+                    .Select(assignment => assignment.TargetWeaponId.GetValueOrDefault()).ToHashSet();
+                spares = weapons.Where(weapon => weapon.Location == WeaponLocationKind.ShelfOrStockpile
+                        && !reservedWeapons.Contains(weapon.WeaponId) && !targetedWeapons.Contains(weapon.WeaponId))
+                    .OrderByDescending(weapon => WeaponScorer.Profile(weapon).BaseCombatScore)
+                    .ThenBy(weapon => weapon.WeaponId)
+                    .ToArray();
+            }
 
             foreach (var cycle in cycles.OrderBy(cycle => cycle[0]))
             {
-                var action = FindShelfBuffer(cycle, spares, reservedWeapons, pawnsById, changes, config);
-                if (action is not null)
+                if (spares is not null
+                    && FindShelfBuffer(cycle, spares, reservedWeapons, pawnsById, changes, config) is { } buffer)
                 {
-                    AddAction(action);
+                    AddAction(buffer);
                     continue;
                 }
 
