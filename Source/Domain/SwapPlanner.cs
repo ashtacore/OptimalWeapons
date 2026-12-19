@@ -9,7 +9,8 @@ public static class SwapPlanner
         IReadOnlyList<PawnSnapshot> pawns,
         IReadOnlyList<WeaponSnapshot> weapons,
         IReadOnlyList<WeaponAssignment> assignments,
-        AssignmentConfig config)
+        AssignmentConfig config,
+        bool prioritizeUnarmedFirst = false)
     {
         config = config.Normalized();
         var pawnsById = pawns.ToDictionary(pawn => pawn.PawnId);
@@ -45,7 +46,10 @@ public static class SwapPlanner
             }
         }
 
-        foreach (var pickup in InActionOrder(pickups))
+        IEnumerable<SwapAction> orderedPickups = prioritizeUnarmedFirst
+            ? UrgentEquipPolicy.PrioritizeForUrgentRearm(pickups, pawnsById)
+            : InActionOrder(pickups);
+        foreach (var pickup in orderedPickups)
         {
             if (!reservedPawns.Contains(pickup.PrimaryPawnId)
                 && !(pickup.SecondaryPawnId is int holderId && reservedPawns.Contains(holderId))
@@ -115,7 +119,9 @@ public static class SwapPlanner
             }
         }
 
-        return System.Array.AsReadOnly(InActionOrder(actions).ToArray());
+        return prioritizeUnarmedFirst
+            ? UrgentEquipPolicy.PrioritizeForUrgentRearm(actions, pawnsById)
+            : System.Array.AsReadOnly(InActionOrder(actions).ToArray());
 
         void AddAction(SwapAction action)
         {

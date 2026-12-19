@@ -89,17 +89,17 @@ public static class EquipGuard
         || pawn.jobs?.jobQueue.AnyPlayerForced == true;
 
     internal static bool IsModWeaponJob(JobDef? def) =>
-        IsSwapJob(def) || def == EquipJobDefOf.OptimalWeapons_EquipFromInventory
-        || def == EquipJobDefOf.OptimalWeapons_BoundedEquip;
+        def != null && (IsSwapJob(def) || def == EquipJobDefOf.OptimalWeapons_EquipFromInventory
+            || def == EquipJobDefOf.OptimalWeapons_BoundedEquip || def == EquipJobDefOf.OptimalWeapons_UrgentEquip);
 
-    internal static bool CanUrgentlyEquipPawn(Pawn pawn, bool isSinglePawnCommand) =>
+    internal static bool CanUrgentlyEquipPawn(Pawn pawn) =>
         UrgentEquipPolicy.CanUrgentlyEquip(
             IsAvailable(pawn),
             pawn.Drafted,
             pawn.InMentalState,
             IsEmergencyOrCombat(pawn, walkingToBed: pawn.pather?.Moving == true),
-            HasPlayerOrder(pawn),
-            isSinglePawnCommand);
+            IsProtectedWork(pawn.CurJob?.def),
+            HasPlayerOrder(pawn));
 
     private static LowImportanceActivity Classify(JobDef? def, bool moving)
     {
@@ -150,7 +150,7 @@ public static class EquipGuard
         return !def.playerInterruptible || !allowCasualInterruption || (isSwap && !allowCurrentSwap)
             || job.bill is Bill_Medical || job.verbToUse != null
             || def == JobDefOf.Equip || def == EquipJobDefOf.OptimalWeapons_BoundedEquip
-            || def == EquipJobDefOf.OptimalWeapons_EquipFromInventory
+            || def == EquipJobDefOf.OptimalWeapons_EquipFromInventory || def == EquipJobDefOf.OptimalWeapons_UrgentEquip
             || def == JobDefOf.AttackMelee || def == JobDefOf.AttackStatic
             || def == JobDefOf.UseVerbOnThing || def == JobDefOf.UseVerbOnThingStatic
             || def == JobDefOf.UseVerbOnThingStaticReserve || def == JobDefOf.SocialFight

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using OptimalWeapons.Domain;
 using RimWorld;
 using UnityEngine;
@@ -11,6 +12,8 @@ public sealed class Dialog_AssignedWeapons : Window
 {
     private const float HeaderHeight = 34f;
     private const float RowHeight = 54f;
+    private static readonly FieldInfo? ResizerField =
+        typeof(Window).GetField("resizer", BindingFlags.Instance | BindingFlags.NonPublic);
     private static readonly (PawnRoleOverride Value, string Label)[] OverrideOptions =
     [
         (PawnRoleOverride.Auto, "Auto"),
@@ -22,6 +25,7 @@ public sealed class Dialog_AssignedWeapons : Window
 
     private Map? shownMap;
     private Vector2 scroll;
+    private bool minimumSizeSet;
 
     public Dialog_AssignedWeapons()
     {
@@ -47,12 +51,26 @@ public sealed class Dialog_AssignedWeapons : Window
     public override void PostOpen()
     {
         base.PostOpen();
+        SetMinimumResizeSize();
         shownMap = null;
         scroll = default;
     }
 
+    private void SetMinimumResizeSize()
+    {
+        if (ResizerField?.GetValue(this) is WindowResizer resizer)
+        {
+            resizer.minWindowSize = new Vector2(760f, 320f);
+            minimumSizeSet = true;
+        }
+    }
+
     public override void DoWindowContents(Rect inRect)
     {
+        // RimWorld 1.7 creates its private resizer on the first GUI pass.
+        if (!minimumSizeSet)
+            SetMinimumResizeSize();
+
         var font = Text.Font;
         var anchor = Text.Anchor;
         try
@@ -103,10 +121,10 @@ public sealed class Dialog_AssignedWeapons : Window
         var result = component.PrioritizeEquipAll();
         string message = result.OrderedCount > 0
             ? result.SkippedCount > 0
-                ? $"Ordered {result.OrderedCount} colonist(s) to equip assigned weapons ({result.SkippedCount} skipped: drafted or busy)."
+                ? $"Ordered {result.OrderedCount} colonist(s) to equip assigned weapons ({result.SkippedCount} skipped or deferred)."
                 : $"Ordered {result.OrderedCount} colonist(s) to equip assigned weapons."
             : result.SkippedCount > 0
-                ? $"No colonists could be ordered right now ({result.SkippedCount} skipped: drafted or busy)."
+                ? $"No colonists could be ordered right now ({result.SkippedCount} skipped or deferred)."
                 : "All eligible colonists already have their assigned weapons.";
         Messages.Message(message, MessageTypeDefOf.NeutralEvent, historical: false);
     }
@@ -187,9 +205,11 @@ public sealed class Dialog_AssignedWeapons : Window
 
         var equipButton = row.Action;
         equipButton.height = 30f;
-        bool canShowEquip = assignment is { TargetWeaponId: not null }
-            && (assignment.NeedsChange || assignment.Status == WeaponAssignmentStatus.SuppressedByCooldown)
-            && EquipGuard.CanUrgentlyEquipPawn(pawn, isSinglePawnCommand: true);
+        var urgentAssignment = component.GetUrgentAssignmentForPawn(snapshot.PawnId);
+        bool hasUrgentChange = urgentAssignment is { NeedsChange: true, TargetWeaponId: not null };
+        bool canShowEquip = hasUrgentChange && EquipGuard.CanUrgentlyEquipPawn(pawn);
+        string urgentTarget = urgentAssignment?.TargetWeaponId is int urgentId
+            && component.TryGetWeapon(urgentId, out var urgentWeapon) ? urgentWeapon.LabelCap.ToString() : "Unavailable";
         if (Widgets.ButtonText(equipButton, "Equip", active: canShowEquip) && canShowEquip)
         {
             if (component.PrioritizeEquipPawn(pawn))
@@ -197,9 +217,12 @@ public sealed class Dialog_AssignedWeapons : Window
             else
                 Messages.Message($"Could not order {pawn.LabelShortCap} to equip right now (weapon unavailable or blocked).", pawn, MessageTypeDefOf.RejectInput, historical: false);
         }
-        TooltipHandler.TipRegion(equipButton, canShowEquip
-            ? $"Immediately prioritize equipping {target} for {snapshot.Name}."
-            : "No actionable weapon change available for this colonist.");
+        string equipTip = hasUrgentChange
+            ? canShowEquip
+                ? $"Immediately prioritize equipping {urgentTarget} for {snapshot.Name}."
+                : $"Equipping {urgentTarget} is currently blocked for {snapshot.Name}."
+            : "No actionable weapon change available for this colonist.";
+        TooltipHandler.TipRegion(equipButton, equipTip);
     }
 
     private static void OpenOverridePicker(Pawn pawn, OptimalWeaponsMapComponent component)

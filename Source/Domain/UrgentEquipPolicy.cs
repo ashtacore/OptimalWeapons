@@ -13,16 +13,11 @@ public static class UrgentEquipPolicy
         bool isDrafted,
         bool isInMentalState,
         bool isEmergencyOrCombat,
-        bool isPlayerForced,
-        bool isSinglePawnCommand)
+        bool isProtectedWork,
+        bool isPlayerForced)
     {
-        if (!isAvailable || isDrafted || isInMentalState)
-            return false;
-
-        if (isSinglePawnCommand)
-            return true;
-
-        return !isEmergencyOrCombat && !isPlayerForced;
+        return isAvailable && !isDrafted && !isInMentalState
+            && !isEmergencyOrCombat && !isProtectedWork && !isPlayerForced;
     }
 
     public static IReadOnlyList<SwapAction> PrioritizeForUrgentRearm(

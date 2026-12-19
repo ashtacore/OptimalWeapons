@@ -3,11 +3,15 @@ using OptimalWeapons.Domain;
 using RimWorld;
 using Verse;
 using Verse.AI;
+using Verse.Sound;
 
 namespace OptimalWeapons.RimWorldIntegration;
 
 internal sealed class WeaponEquipExecutor
 {
+    private static int activeDispatchJobId = -1;
+    private static bool activeDispatchSucceeded = false;
+
     public void TryExecuteActions(
         Map map, AssignmentConfig config, IReadOnlyList<SwapAction> actions,
         IReadOnlyDictionary<int, Pawn> pawns, IReadOnlyDictionary<int, ThingWithComps> weapons,
@@ -76,7 +80,7 @@ internal sealed class WeaponEquipExecutor
     internal bool TryExecuteUrgentAction(
         Map map, AssignmentConfig config, SwapAction action,
         IReadOnlyDictionary<int, Pawn> pawns, IReadOnlyDictionary<int, ThingWithComps> weapons,
-        IReadOnlyDictionary<int, WeaponAssignment> assignments, bool isSinglePawnCommand)
+        IReadOnlyDictionary<int, WeaponAssignment> assignments)
     {
         if (!pawns.TryGetValue(action.PrimaryPawnId, out var pawn) || pawn.Map != map
             || pawn.jobs == null
@@ -94,12 +98,12 @@ internal sealed class WeaponEquipExecutor
                 && action.SecondaryTargetWeaponId is int outgoingId
                 && weapons.TryGetValue(outgoingId, out var outgoing))
             {
-                return TryStartPairwiseSwap(pawn, outgoing, partner, weapon, config, urgent: true, isSinglePawnCommand);
+                return TryStartPairwiseSwap(pawn, outgoing, partner, weapon, config, urgent: true);
             }
             return false;
         }
 
-        if (!EquipGuard.CanUrgentlyEquipPawn(pawn, isSinglePawnCommand))
+        if (!EquipGuard.CanUrgentlyEquipPawn(pawn))
             return false;
 
         if (action.Kind == SwapActionKind.EquipFromInventory)
@@ -123,19 +127,17 @@ internal sealed class WeaponEquipExecutor
             return false;
         }
 
-        var job = JobMaker.MakeJob(JobDefOf.Equip, weapon);
+        var job = JobMaker.MakeJob(EquipJobDefOf.OptimalWeapons_UrgentEquip, weapon);
         job.playerForced = true;
-        int jobId = job.loadID;
-        StartEquipJob(pawn, job, weapon, EquipTriggerDecision.LowImportanceJob);
-        return pawn.CurJob?.loadID == jobId;
+        return StartEquipJob(pawn, job, weapon, EquipTriggerDecision.LowImportanceJob);
     }
 
     private static bool TryStartPairwiseSwap(
         Pawn pawn, ThingWithComps outgoing, Pawn partner, ThingWithComps incoming, AssignmentConfig config,
-        bool urgent = false, bool isSinglePawnCommand = false)
+        bool urgent = false)
     {
-        if (!CanStartSwap(pawn, config, urgent, isSinglePawnCommand)
-            || !CanStartSwap(partner, config, urgent, isSinglePawnCommand)
+        if (!CanStartSwap(pawn, config, urgent)
+            || !CanStartSwap(partner, config, urgent)
             || !WeaponSwapJob.HoldsPrimary(pawn, outgoing) || !WeaponSwapJob.HoldsPrimary(partner, incoming)
             || !CanReceiveSwapWeapon(pawn, incoming, config) || !CanReceiveSwapWeapon(partner, outgoing, config))
         {
@@ -158,14 +160,12 @@ internal sealed class WeaponEquipExecutor
         try
         {
             partner.jobs.StartJob(waitJob, JobCondition.InterruptForced, preToilReservationsCanFail: true);
-            if (partner.CurJob?.loadID != waitJobId || !CanStartSwap(pawn, config, urgent, isSinglePawnCommand))
+            if (partner.CurJob?.loadID != waitJobId || !CanStartSwap(pawn, config, urgent))
                 return false;
 
             var walkJob = JobMaker.MakeJob(EquipJobDefOf.OptimalWeapons_PairwiseSwap, partner, incoming, outgoing);
             walkJob.playerForced = urgent;
-            int walkJobId = walkJob.loadID;
-            pawn.jobs.StartJob(walkJob, JobCondition.InterruptForced, preToilReservationsCanFail: true);
-            walkerStarted = pawn.CurJob?.loadID == walkJobId;
+            walkerStarted = StartJobAndCheckDispatch(pawn, walkJob);
             return walkerStarted;
         }
         finally
@@ -176,11 +176,11 @@ internal sealed class WeaponEquipExecutor
         }
     }
 
-    private static bool CanStartSwap(Pawn pawn, AssignmentConfig config, bool urgent = false, bool isSinglePawnCommand = false) =>
+    private static bool CanStartSwap(Pawn pawn, AssignmentConfig config, bool urgent) =>
         !EquipGuard.IsSwapJob(pawn.CurJob?.def)
         && !pawn.mindState.MeleeThreatStillThreat
         && (urgent
-            ? EquipGuard.CanUrgentlyEquipPawn(pawn, isSinglePawnCommand)
+            ? EquipGuard.CanUrgentlyEquipPawn(pawn)
             : EquipGuard.EvaluatePawn(pawn, config, LocalTargetInfo.Invalid) == EquipTriggerDecision.LowImportanceJob);
 
     private static bool CanWalkToPartner(Pawn walker, Pawn partner) =>
@@ -190,12 +190,53 @@ internal sealed class WeaponEquipExecutor
     internal static bool CanReceiveSwapWeapon(Pawn pawn, ThingWithComps weapon, AssignmentConfig config) =>
         !weapon.IsForbidden(Faction.OfPlayer) && CanEquip(pawn, weapon, config);
 
-    private static void StartEquipJob(Pawn pawn, Job job, ThingWithComps weapon, EquipTriggerDecision decision)
+    private static bool StartEquipJob(Pawn pawn, Job job, ThingWithComps weapon, EquipTriggerDecision decision)
     {
         OptimalWeaponsGameComponent.Current?.TrackEquip(pawn, weapon, job.loadID);
-        pawn.jobs.StartJob(job, JobCondition.InterruptForced,
-            resumeCurJobAfterwards: decision == EquipTriggerDecision.BoundedDetour,
-            preToilReservationsCanFail: true);
+        return StartJobAndCheckDispatch(pawn, job,
+            resumeCurJobAfterwards: decision == EquipTriggerDecision.BoundedDetour);
+    }
+
+    private static bool StartJobAndCheckDispatch(Pawn pawn, Job job, bool resumeCurJobAfterwards = false)
+    {
+        int jobId = job.loadID;
+        int previousJobId = activeDispatchJobId;
+        bool previousSucceeded = activeDispatchSucceeded;
+        BeginDispatch(jobId);
+        try
+        {
+            // An adjacent target can be reached and equipped before StartJob returns.
+            pawn.jobs.StartJob(job, JobCondition.InterruptForced,
+                resumeCurJobAfterwards: resumeCurJobAfterwards, preToilReservationsCanFail: true);
+            return pawn.CurJob?.loadID == jobId || ConsumeDispatchSucceeded(jobId);
+        }
+        finally
+        {
+            activeDispatchJobId = previousJobId;
+            activeDispatchSucceeded = previousSucceeded;
+        }
+    }
+
+    private static void BeginDispatch(int jobId)
+    {
+        activeDispatchJobId = jobId;
+        activeDispatchSucceeded = false;
+    }
+
+    internal static void MarkDispatchSucceeded(int jobId)
+    {
+        if (activeDispatchJobId == jobId)
+            activeDispatchSucceeded = true;
+    }
+
+    private static bool ConsumeDispatchSucceeded(int jobId)
+    {
+        if (activeDispatchJobId != jobId)
+            return false;
+
+        bool succeeded = activeDispatchSucceeded;
+        activeDispatchSucceeded = false;
+        return succeeded;
     }
 
     private bool TryEquipFromInventory(
@@ -233,9 +274,7 @@ internal sealed class WeaponEquipExecutor
                 ? JobMaker.MakeJob(EquipJobDefOf.OptimalWeapons_EquipFromInventory, weapon, holder, holder.Position)
                 : JobMaker.MakeJob(EquipJobDefOf.OptimalWeapons_EquipFromInventory, weapon, holder);
             job.playerForced = urgent;
-            int jobId = job.loadID;
-            StartEquipJob(pawn, job, weapon, decision);
-            return pawn.CurJob?.loadID == jobId;
+            return StartEquipJob(pawn, job, weapon, decision);
         }
     }
 
@@ -298,11 +337,60 @@ internal sealed class WeaponEquipExecutor
 internal static class EquipJobDefOf
 {
     public static JobDef OptimalWeapons_BoundedEquip = null!;
+    public static JobDef OptimalWeapons_UrgentEquip = null!;
     public static JobDef OptimalWeapons_EquipFromInventory = null!;
     public static JobDef OptimalWeapons_PairwiseSwap = null!;
     public static JobDef OptimalWeapons_WaitForWeaponSwap = null!;
 
     static EquipJobDefOf() => DefOfHelper.EnsureInitializedInCtor(typeof(EquipJobDefOf));
+}
+
+public sealed class JobDriver_UrgentEquip : JobDriver
+{
+    public override bool TryMakePreToilReservations(bool errorOnFailed) =>
+        pawn.Reserve(job.targetA, job, errorOnFailed: errorOnFailed);
+
+    private bool IsValidUrgentTarget() =>
+        pawn.Map is { } map && job.targetA.Thing is ThingWithComps { Destroyed: false } weapon
+        && WeaponFilter.IsSpawnedAndAllowed(weapon, map)
+        && !weapon.Position.IsForbidden(pawn) && !weapon.IsForbidden(pawn)
+        && EquipGuard.IsAvailable(pawn) && !pawn.Drafted && !pawn.InMentalState
+        && !EquipGuard.HasExternalPlayerOrder(pawn)
+        && WeaponEquipExecutor.CanEquip(pawn, weapon, OptimalWeaponsMod.Settings?.ToDomainConfig() ?? AssignmentConfig.Defaults);
+
+    protected override IEnumerable<Toil> MakeNewToils()
+    {
+        this.FailOnDestroyedOrNull(TargetIndex.A);
+        this.FailOnBurningImmobile(TargetIndex.A);
+        this.FailOn(() => !IsValidUrgentTarget());
+
+        yield return Toils_Goto.GotoThing(TargetIndex.A, PathEndMode.ClosestTouch);
+        yield return Toils_General.Do(() =>
+        {
+            if (!IsValidUrgentTarget() || job.targetA.Thing is not ThingWithComps weapon)
+            {
+                EndJobWith(JobCondition.Incompletable);
+                return;
+            }
+
+            var toEquip = weapon;
+            if (weapon.def.stackLimit > 1 && weapon.stackCount > 1)
+                toEquip = (ThingWithComps)weapon.SplitOff(1);
+            else
+                weapon.DeSpawn();
+
+            pawn.equipment.MakeRoomFor(toEquip);
+            pawn.equipment.AddEquipment(toEquip);
+            if (pawn.equipment?.Primary != toEquip)
+            {
+                EndJobWith(JobCondition.Incompletable);
+                return;
+            }
+
+            toEquip.def.soundInteract?.PlayOneShot(new TargetInfo(pawn.Position, pawn.Map));
+            WeaponEquipExecutor.MarkDispatchSucceeded(job.loadID);
+        });
+    }
 }
 
 public sealed class JobDriver_EquipFromInventory : JobDriver
@@ -323,7 +411,9 @@ public sealed class JobDriver_EquipFromInventory : JobDriver
                 || pawn.Map?.GetComponent<OptimalWeaponsMapComponent>()?.TryFinishInventoryPickup(pawn, holder, weapon) != true)
             {
                 EndJobWith(JobCondition.Incompletable);
+                return;
             }
+            WeaponEquipExecutor.MarkDispatchSucceeded(job.loadID);
         });
     }
 }
