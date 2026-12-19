@@ -48,7 +48,7 @@ public sealed class OptimalWeaponsGameComponent : GameComponent
 
     internal void CancelDisallowedJobs(Pawn pawn, AssignmentConfig config) => CancelWeaponJobs(pawn, config);
 
-    // A null config means the pawn's override blocks all automatic weapon jobs.
+    // A null config means the pawn's override blocks all mod weapon jobs.
     private void CancelWeaponJobs(Pawn pawn, AssignmentConfig? config)
     {
         if (pawn.jobs is not { } tracker)
@@ -62,13 +62,13 @@ public sealed class OptimalWeaponsGameComponent : GameComponent
             // End the walker first so its finish action can also end the waiter.
             int currentJobId = current.loadID;
             if (current.def == EquipJobDefOf.OptimalWeapons_WaitForWeaponSwap
-                && current.targetA.Thing is Pawn walker && walker.CurJob is { playerForced: false }
+                && current.targetA.Thing is Pawn walker
                 && WeaponSwapJob.IsPartnerJob(walker, EquipJobDefOf.OptimalWeapons_PairwiseSwap, pawn))
             {
                 walker.jobs.EndCurrentJob(JobCondition.InterruptForced, startNewJob: false);
             }
 
-            if (pawn.CurJob is { playerForced: false } remaining && remaining.loadID == currentJobId)
+            if (pawn.CurJob is { } remaining && remaining.loadID == currentJobId)
                 tracker.EndCurrentJob(JobCondition.InterruptForced, startNewJob: false);
         }
 
@@ -77,7 +77,8 @@ public sealed class OptimalWeaponsGameComponent : GameComponent
 
         bool ShouldCancel(Job job)
         {
-            if (job.playerForced)
+            bool modJob = EquipGuard.IsModWeaponJob(job.def);
+            if (job.playerForced && !modJob)
                 return false;
 
             if (EquipGuard.IsSwapJob(job.def))
@@ -86,9 +87,7 @@ public sealed class OptimalWeaponsGameComponent : GameComponent
                     || !WeaponEquipExecutor.CanReceiveSwapWeapon(pawn, incoming, config);
             }
 
-            bool modEquip = job.def == EquipJobDefOf.OptimalWeapons_BoundedEquip
-                || job.def == EquipJobDefOf.OptimalWeapons_EquipFromInventory
-                || (job.def == JobDefOf.Equip && job.loadID == pending?.JobId);
+            bool modEquip = modJob || (job.def == JobDefOf.Equip && job.loadID == pending?.JobId);
             return modEquip && (config == null || job.targetA.Thing is not ThingWithComps { Destroyed: false } weapon
                 || !WeaponEquipExecutor.CanEquip(pawn, weapon, config));
         }

@@ -17,7 +17,6 @@ public sealed class JobDriver_PairwiseSwap : JobDriver
         AddFinishAction(condition =>
         {
             if (job.targetA.Thing is Pawn partner
-                && partner.CurJob is { playerForced: false }
                 && WeaponSwapJob.IsPartnerJob(partner, EquipJobDefOf.OptimalWeapons_WaitForWeaponSwap, pawn))
             {
                 partner.jobs.EndCurrentJob(
@@ -64,6 +63,7 @@ public sealed class JobDriver_PairwiseSwap : JobDriver
         store?.RecordSwap(pawn.thingIDNumber, tick);
         store?.RecordSwap(partner.thingIDNumber, tick);
         pawn.Map?.GetComponent<OptimalWeaponsMapComponent>()?.MarkDirty();
+        WeaponEquipExecutor.MarkDispatchSucceeded(job.loadID);
         EndJobWith(JobCondition.Succeeded);
     }
 
@@ -193,6 +193,6 @@ internal static class WeaponSwapJob
     internal static bool CanContinue(Pawn pawn, Map map, int startTick) =>
         EquipGuard.IsAvailable(pawn) && pawn.Map == map && !pawn.Drafted && !pawn.InMentalState
         && pawn.mindState.lastHarmTick < startTick && pawn.mindState.lastMeleeThreatHarmTick < startTick
-        && !EquipGuard.HasPlayerOrder(pawn)
+        && !EquipGuard.HasExternalPlayerOrder(pawn)
         && !EquipGuard.IsEmergencyOrCombat(pawn, walkingToBed: pawn.pather?.Moving == true, allowCurrentSwap: true);
 }

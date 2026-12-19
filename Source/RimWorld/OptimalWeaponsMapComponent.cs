@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using OptimalWeapons.Domain;
 using RimWorld;
 using Verse;
@@ -20,6 +21,7 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
     private bool dirty;
     private readonly WeaponEquipExecutor equipExecutor = new();
     private Dictionary<int, WeaponAssignment> assignmentsByPawn = new();
+    private Dictionary<int, SwapAction> urgentActionsByPawn = new();
     private Dictionary<int, Pawn> scannedPawns = new();
 
     public OptimalWeaponsMapComponent(Map map) : base(map)
@@ -68,6 +70,66 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
         dirty = false;
     }
 
+    internal bool PrioritizeEquipPawn(Pawn pawn)
+    {
+        int tick = Find.TickManager.TicksGame;
+        var config = OptimalWeaponsMod.Settings?.ToDomainConfig() ?? AssignmentConfig.Defaults;
+        var urgentConfig = config with { SwapCooldownTicks = 0 };
+        var scan = ScanMap(urgentConfig, tick);
+        var assignments = WeaponMatcher.MatchWeapons(scan.Pawns, scan.Weapons, urgentConfig, tick);
+        var action = SwapPlanner.PlanActionForPawn(scan.Pawns, scan.Weapons, assignments, urgentConfig, pawn.thingIDNumber);
+        if (action is null || !equipExecutor.TryExecuteUrgentAction(map, urgentConfig, action,
+            scan.PawnsById, scan.WeaponLookup, assignments.ToDictionary(assignment => assignment.PawnId)))
+        {
+            return false;
+        }
+
+        Recalculate();
+        return true;
+    }
+
+    internal UrgentRearmResult PrioritizeEquipAll()
+    {
+        int tick = Find.TickManager.TicksGame;
+        var config = OptimalWeaponsMod.Settings?.ToDomainConfig() ?? AssignmentConfig.Defaults;
+        var urgentConfig = config with { SwapCooldownTicks = 0 };
+        var scan = ScanMap(urgentConfig, tick);
+        var assignments = WeaponMatcher.MatchWeapons(scan.Pawns, scan.Weapons, urgentConfig, tick);
+        var actions = SwapPlanner.PlanNextActions(scan.Pawns, scan.Weapons, assignments, urgentConfig,
+            prioritizeUnarmedFirst: true);
+        var urgentAssignmentsByPawn = assignments.ToDictionary(assignment => assignment.PawnId);
+        var needingChangePawnIds = new HashSet<int>();
+        foreach (var assignment in assignments)
+        {
+            if (assignment is { NeedsChange: true, TargetWeaponId: not null })
+                needingChangePawnIds.Add(assignment.PawnId);
+        }
+
+        var orderedPawnIds = new HashSet<int>();
+        foreach (var action in actions)
+        {
+            if (equipExecutor.TryExecuteUrgentAction(map, urgentConfig, action,
+                scan.PawnsById, scan.WeaponLookup, urgentAssignmentsByPawn))
+            {
+                orderedPawnIds.Add(action.PrimaryPawnId);
+                if (action.Kind == SwapActionKind.PairwiseSwap && action.SecondaryPawnId is int partnerId)
+                    orderedPawnIds.Add(partnerId);
+            }
+        }
+
+        int ordered = orderedPawnIds.Count;
+        int skipped = 0;
+        foreach (int id in needingChangePawnIds)
+        {
+            if (!orderedPawnIds.Contains(id))
+                skipped++;
+        }
+        if (ordered > 0)
+            Recalculate();
+
+        return new UrgentRearmResult(ordered, skipped);
+    }
+
     internal Pawn? GetScannedPawn(int pawnId) => scannedPawns.GetValueOrDefault(pawnId);
 
     public void NotifyWeaponEquipped(Pawn pawn, ThingWithComps eq)
@@ -81,6 +143,8 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
             pawn, holder, weapon, OptimalWeaponsMod.Settings?.ToDomainConfig() ?? AssignmentConfig.Defaults);
 
     public WeaponAssignment? GetAssignmentForPawn(int pawnId) => assignmentsByPawn.GetValueOrDefault(pawnId);
+
+    public SwapAction? GetUrgentActionForPawn(int pawnId) => urgentActionsByPawn.GetValueOrDefault(pawnId);
 
     public bool TryGetWeapon(int weaponId, [NotNullWhen(true)] out ThingWithComps? weapon)
     {
@@ -113,6 +177,29 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
     {
         var settings = OptimalWeaponsMod.Settings;
         var config = settings?.ToDomainConfig() ?? AssignmentConfig.Defaults;
+        var scan = ScanMap(config, tick);
+        var assignments = WeaponMatcher.MatchWeapons(scan.Pawns, scan.Weapons, config, tick);
+        var actions = SwapPlanner.PlanNextActions(scan.Pawns, scan.Weapons, assignments, config, prioritizeUnarmedFirst: false);
+        var urgentConfig = config with { SwapCooldownTicks = 0 };
+        var urgentAssignments = WeaponMatcher.MatchWeapons(scan.Pawns, scan.Weapons, urgentConfig, tick);
+        urgentActionsByPawn = SwapPlanner.PlanActionsForPawns(scan.Pawns, scan.Weapons, urgentAssignments, urgentConfig)
+            .ToDictionary(action => action.PrimaryPawnId);
+
+        if (scan.ExcludedLodgers != null)
+            scan.Pawns.AddRange(scan.ExcludedLodgers);
+        LatestPawns = scan.Pawns.AsReadOnly();
+        LatestWeapons = scan.Weapons.AsReadOnly();
+        LatestAssignments = assignments;
+        LatestActions = actions;
+        WeaponLookup = new ReadOnlyDictionary<int, ThingWithComps>(scan.WeaponLookup);
+        assignmentsByPawn = assignments.ToDictionary(assignment => assignment.PawnId);
+        scannedPawns = scan.PawnsById;
+        if (settings?.DebugLogging == true)
+            Log.Message($"[OptimalWeapons] Scanned {scan.Pawns.Count} pawns and {scan.Weapons.Count} weapons on map {map.uniqueID}. Planned {actions.Count} actions.");
+    }
+
+    private MapScan ScanMap(AssignmentConfig config, int tick)
+    {
         var store = OptimalWeaponsGameComponent.Current;
         var pawns = new List<PawnSnapshot>();
         List<PawnSnapshot>? excludedLodgers = null;
@@ -131,23 +218,7 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
         }
         ScanSpawnedWeapons();
 
-        var assignments = WeaponMatcher.MatchWeapons(pawns, weapons, config, tick);
-        var actions = SwapPlanner.PlanNextActions(pawns, weapons, assignments, config);
-        var byPawn = new Dictionary<int, WeaponAssignment>(assignments.Count);
-        foreach (var assignment in assignments)
-            byPawn.Add(assignment.PawnId, assignment);
-
-        if (excludedLodgers != null)
-            pawns.AddRange(excludedLodgers);
-        LatestPawns = pawns.AsReadOnly();
-        LatestWeapons = weapons.AsReadOnly();
-        LatestAssignments = assignments;
-        LatestActions = actions;
-        WeaponLookup = new ReadOnlyDictionary<int, ThingWithComps>(weaponLookup);
-        assignmentsByPawn = byPawn;
-        scannedPawns = pawnsById;
-        if (settings?.DebugLogging == true)
-            Log.Message($"[OptimalWeapons] Scanned {pawns.Count} pawns and {weapons.Count} weapons on map {map.uniqueID}. Planned {actions.Count} actions.");
+        return new(pawns, weapons, excludedLodgers, pawnsById, weaponLookup);
 
         void ScanPawn(Pawn pawn)
         {
@@ -255,4 +326,10 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
                 weapons.Add(SnapshotMapper.MapWeapon(weapon));
         }
     }
+
+    private readonly record struct MapScan(
+        List<PawnSnapshot> Pawns, List<WeaponSnapshot> Weapons, List<PawnSnapshot>? ExcludedLodgers,
+        Dictionary<int, Pawn> PawnsById, Dictionary<int, ThingWithComps> WeaponLookup);
 }
+
+internal readonly record struct UrgentRearmResult(int OrderedCount, int SkippedCount);

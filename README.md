@@ -25,7 +25,7 @@ All rules and thresholds are designed to be configurable in Mod Settings. By def
 - **Dangerous & utility weapon exclusions:** Single-use explosives (e.g., Doomsday/Triple rocket launchers), grenades/launchers, and improvised non-weapons (logs, beer bottles) are excluded by default (configurable).
 - **Pawn & item constraints:** Excludes pawns incapable of violence and children too young to equip weapons from both assignment and ratio counts; respects forbidden items, biocoded weapons, and bonded persona weapons (never auto-equips unbonded persona weapons unless explicitly opted in).
 - **Stability (hysteresis):** Ignores temporary injuries and requires a configurable minimum score improvement + cooldown before reassigning, avoiding constant weapon musical chairs.
-- **Weapons overview:** Open the colony's **Weapons** tab to review assignments, lock a pawn's current weapon, or override their role (`Auto`, `Force Ranged`, `Force Melee`, `Ignore`).
+- **Assigned Weapons window & urgent rearming:** Open **Assigned Weapons** from the top-left of RimWorld's **Assign** tab (above the colonist names) to review assignments, lock a pawn's current weapon or override their role (`Auto`, `Lock Current`, `Force Ranged`, `Force Melee`, `Ignore`), or click per-pawn **Equip** / colony-wide **Equip All** to immediately rearm colonists (for example between waves of a double raid).
 - **Custom weapon lists:** In Mod Settings, search for weapons to add to the blacklist or whitelist. Whitelisting bypasses the explosive, utility, and improvised filters. The blacklist takes priority.
 
 ## Low-Disruption Equipping & Always-Armed Swaps
