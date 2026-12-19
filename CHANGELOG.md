@@ -14,3 +14,4 @@
 - Added atomic two-pawn weapon swaps that keep both colonists armed ([#8](https://github.com/ashtacore/OptimalWeapons/issues/8)).
 - Added scrollable Mod Settings and a **Weapons** colony overview with per-pawn weapon locks and role overrides ([#9](https://github.com/ashtacore/OptimalWeapons/issues/9)).
 - Added a scrollable, searchable picker for the custom weapon blacklist and whitelist ([#10](https://github.com/ashtacore/OptimalWeapons/issues/10)).
+- Moved the weapon overview into an **Assigned Weapons** button above colonist names in the **Assign** tab (removing the standalone bottom tab) and added per-pawn **Equip** and colony-wide **Equip All** buttons for urgent rearming ([#22](https://github.com/ashtacore/OptimalWeapons/issues/22)).

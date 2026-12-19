@@ -73,38 +73,100 @@ internal sealed class WeaponEquipExecutor
         }
     }
 
-    private static void TryStartPairwiseSwap(
-        Pawn pawn, ThingWithComps outgoing, Pawn partner, ThingWithComps incoming, AssignmentConfig config)
+    internal bool TryExecuteUrgentAction(
+        Map map, AssignmentConfig config, SwapAction action,
+        IReadOnlyDictionary<int, Pawn> pawns, IReadOnlyDictionary<int, ThingWithComps> weapons,
+        IReadOnlyDictionary<int, WeaponAssignment> assignments, bool isSinglePawnCommand)
     {
-        if (!CanStartSwap(pawn, config) || !CanStartSwap(partner, config)
+        if (!pawns.TryGetValue(action.PrimaryPawnId, out var pawn) || pawn.Map != map
+            || pawn.jobs == null
+            || !weapons.TryGetValue(action.TargetWeaponId, out var weapon) || weapon.Destroyed
+            || !assignments.TryGetValue(action.PrimaryPawnId, out var assignment)
+            || pawn.equipment?.Primary?.thingIDNumber != assignment.CurrentWeaponId)
+        {
+            return false;
+        }
+
+        if (action.Kind == SwapActionKind.PairwiseSwap)
+        {
+            if (action.SecondaryPawnId is int partnerId && pawns.TryGetValue(partnerId, out var partner)
+                && partner != pawn && partner.Map == map && partner.jobs != null
+                && action.SecondaryTargetWeaponId is int outgoingId
+                && weapons.TryGetValue(outgoingId, out var outgoing))
+            {
+                return TryStartPairwiseSwap(pawn, outgoing, partner, weapon, config, urgent: true, isSinglePawnCommand);
+            }
+            return false;
+        }
+
+        if (!EquipGuard.CanUrgentlyEquipPawn(pawn, isSinglePawnCommand))
+            return false;
+
+        if (action.Kind == SwapActionKind.EquipFromInventory)
+        {
+            if (weapon.ParentHolder is Pawn_InventoryTracker inventory
+                && inventory.pawn.thingIDNumber == action.SecondaryPawnId)
+            {
+                return TryEquipFromInventory(pawn, weapon, inventory, config, urgent: true);
+            }
+            return false;
+        }
+
+        if (action.Kind is not (SwapActionKind.EquipFromShelf or SwapActionKind.EquipFromGround))
+            return false;
+
+        if (!WeaponFilter.IsSpawnedAndAllowed(weapon, map)
+            || weapon.Position.IsForbidden(pawn) || weapon.IsForbidden(pawn)
+            || !CanEquip(pawn, weapon, config) || !pawn.CanReach(weapon, PathEndMode.ClosestTouch, Danger.Some)
+            || !pawn.CanReserve(weapon))
+        {
+            return false;
+        }
+
+        var job = JobMaker.MakeJob(JobDefOf.Equip, weapon);
+        job.playerForced = true;
+        int jobId = job.loadID;
+        StartEquipJob(pawn, job, weapon, EquipTriggerDecision.LowImportanceJob);
+        return pawn.CurJob?.loadID == jobId;
+    }
+
+    private static bool TryStartPairwiseSwap(
+        Pawn pawn, ThingWithComps outgoing, Pawn partner, ThingWithComps incoming, AssignmentConfig config,
+        bool urgent = false, bool isSinglePawnCommand = false)
+    {
+        if (!CanStartSwap(pawn, config, urgent, isSinglePawnCommand)
+            || !CanStartSwap(partner, config, urgent, isSinglePawnCommand)
             || !WeaponSwapJob.HoldsPrimary(pawn, outgoing) || !WeaponSwapJob.HoldsPrimary(partner, incoming)
             || !CanReceiveSwapWeapon(pawn, incoming, config) || !CanReceiveSwapWeapon(partner, outgoing, config))
         {
-            return;
+            return false;
         }
 
         if (!CanWalkToPartner(pawn, partner))
         {
             if (!CanWalkToPartner(partner, pawn))
-                return;
+                return false;
 
             (pawn, partner) = (partner, pawn);
             (outgoing, incoming) = (incoming, outgoing);
         }
 
         var waitJob = JobMaker.MakeJob(EquipJobDefOf.OptimalWeapons_WaitForWeaponSwap, pawn, outgoing, incoming);
+        waitJob.playerForced = urgent;
         int waitJobId = waitJob.loadID;
         bool walkerStarted = false;
         try
         {
             partner.jobs.StartJob(waitJob, JobCondition.InterruptForced, preToilReservationsCanFail: true);
-            if (partner.CurJob?.loadID != waitJobId || !CanStartSwap(pawn, config))
-                return;
+            if (partner.CurJob?.loadID != waitJobId || !CanStartSwap(pawn, config, urgent, isSinglePawnCommand))
+                return false;
 
             var walkJob = JobMaker.MakeJob(EquipJobDefOf.OptimalWeapons_PairwiseSwap, partner, incoming, outgoing);
+            walkJob.playerForced = urgent;
             int walkJobId = walkJob.loadID;
             pawn.jobs.StartJob(walkJob, JobCondition.InterruptForced, preToilReservationsCanFail: true);
             walkerStarted = pawn.CurJob?.loadID == walkJobId;
+            return walkerStarted;
         }
         finally
         {
@@ -114,10 +176,12 @@ internal sealed class WeaponEquipExecutor
         }
     }
 
-    private static bool CanStartSwap(Pawn pawn, AssignmentConfig config) =>
+    private static bool CanStartSwap(Pawn pawn, AssignmentConfig config, bool urgent = false, bool isSinglePawnCommand = false) =>
         !EquipGuard.IsSwapJob(pawn.CurJob?.def)
         && !pawn.mindState.MeleeThreatStillThreat
-        && EquipGuard.EvaluatePawn(pawn, config, LocalTargetInfo.Invalid) == EquipTriggerDecision.LowImportanceJob;
+        && (urgent
+            ? EquipGuard.CanUrgentlyEquipPawn(pawn, isSinglePawnCommand)
+            : EquipGuard.EvaluatePawn(pawn, config, LocalTargetInfo.Invalid) == EquipTriggerDecision.LowImportanceJob);
 
     private static bool CanWalkToPartner(Pawn walker, Pawn partner) =>
         !partner.Position.IsForbidden(walker)
@@ -134,8 +198,8 @@ internal sealed class WeaponEquipExecutor
             preToilReservationsCanFail: true);
     }
 
-    private void TryEquipFromInventory(
-        Pawn pawn, ThingWithComps weapon, Pawn_InventoryTracker inventory, AssignmentConfig config)
+    private bool TryEquipFromInventory(
+        Pawn pawn, ThingWithComps weapon, Pawn_InventoryTracker inventory, AssignmentConfig config, bool urgent = false)
     {
         Pawn holder = inventory.pawn;
         bool ownInventory = holder == pawn;
@@ -143,18 +207,24 @@ internal sealed class WeaponEquipExecutor
                 || !pawn.CanReach(holder, PathEndMode.ClosestTouch, Danger.Some) || !pawn.CanReserve(holder)))
             || !CanEquip(pawn, weapon, config) || weapon.IsForbidden(Faction.OfPlayer))
         {
-            return;
+            return false;
         }
 
         LocalTargetInfo pickupTarget = ownInventory ? new LocalTargetInfo(pawn.Position) : new LocalTargetInfo(holder);
-        var decision = EquipGuard.EvaluatePawn(pawn, config, pickupTarget);
+        var decision = urgent
+            ? EquipTriggerDecision.LowImportanceJob
+            : EquipGuard.EvaluatePawn(pawn, config, pickupTarget);
         if (decision == EquipTriggerDecision.Blocked)
-            return;
+            return false;
 
         if (ownInventory)
         {
             if (EquipHeldWeapon(pawn, weapon, inventory))
+            {
                 OptimalWeaponsGameComponent.Current?.RecordSwap(pawn.thingIDNumber, Find.TickManager.TicksGame);
+                return true;
+            }
+            return false;
         }
         else
         {
@@ -162,7 +232,10 @@ internal sealed class WeaponEquipExecutor
             var job = decision == EquipTriggerDecision.BoundedDetour
                 ? JobMaker.MakeJob(EquipJobDefOf.OptimalWeapons_EquipFromInventory, weapon, holder, holder.Position)
                 : JobMaker.MakeJob(EquipJobDefOf.OptimalWeapons_EquipFromInventory, weapon, holder);
+            job.playerForced = urgent;
+            int jobId = job.loadID;
             StartEquipJob(pawn, job, weapon, decision);
+            return pawn.CurJob?.loadID == jobId;
         }
     }
 
@@ -173,7 +246,7 @@ internal sealed class WeaponEquipExecutor
     public bool TryFinishInventoryPickup(Pawn pawn, Pawn holder, ThingWithComps weapon, AssignmentConfig config)
     {
         return CanAccessHolder(pawn, holder) && GenAdj.AdjacentTo8WayOrInside(pawn, holder)
-            && EquipGuard.IsAvailable(pawn) && !pawn.Drafted && !pawn.InMentalState && !EquipGuard.HasPlayerOrder(pawn)
+            && EquipGuard.IsAvailable(pawn) && !pawn.Drafted && !pawn.InMentalState && !EquipGuard.HasExternalPlayerOrder(pawn)
             && pawn.carryTracker?.CarriedThing == null
             && weapon.ParentHolder is Pawn_InventoryTracker inventory && inventory.pawn == holder
             && !weapon.IsForbidden(Faction.OfPlayer) && CanEquip(pawn, weapon, config)

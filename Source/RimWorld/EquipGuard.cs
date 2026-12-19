@@ -84,6 +84,23 @@ public static class EquipGuard
     internal static bool HasPlayerOrder(Pawn pawn) =>
         pawn.CurJob?.playerForced == true || pawn.jobs?.jobQueue.AnyPlayerForced == true;
 
+    internal static bool HasExternalPlayerOrder(Pawn pawn) =>
+        (pawn.CurJob is { playerForced: true } cur && !IsModWeaponJob(cur.def))
+        || pawn.jobs?.jobQueue.AnyPlayerForced == true;
+
+    internal static bool IsModWeaponJob(JobDef? def) =>
+        IsSwapJob(def) || def == EquipJobDefOf.OptimalWeapons_EquipFromInventory
+        || def == EquipJobDefOf.OptimalWeapons_BoundedEquip;
+
+    internal static bool CanUrgentlyEquipPawn(Pawn pawn, bool isSinglePawnCommand) =>
+        UrgentEquipPolicy.CanUrgentlyEquip(
+            IsAvailable(pawn),
+            pawn.Drafted,
+            pawn.InMentalState,
+            IsEmergencyOrCombat(pawn, walkingToBed: pawn.pather?.Moving == true),
+            HasPlayerOrder(pawn),
+            isSinglePawnCommand);
+
     private static LowImportanceActivity Classify(JobDef? def, bool moving)
     {
         if (def == JobDefOf.Clean)

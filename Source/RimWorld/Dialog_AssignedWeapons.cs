@@ -7,7 +7,7 @@ using Verse;
 
 namespace OptimalWeapons.RimWorldIntegration;
 
-public sealed class MainTabWindow_OptimalWeapons : MainTabWindow
+public sealed class Dialog_AssignedWeapons : Window
 {
     private const float HeaderHeight = 34f;
     private const float RowHeight = 54f;
@@ -23,7 +23,26 @@ public sealed class MainTabWindow_OptimalWeapons : MainTabWindow
     private Map? shownMap;
     private Vector2 scroll;
 
-    public override Vector2 RequestedTabSize => new(Math.Min(1040f, UI.screenWidth), Math.Min(540f, UI.screenHeight * 0.7f));
+    public Dialog_AssignedWeapons()
+    {
+        doCloseX = true;
+        draggable = true;
+        resizeable = true;
+        preventCameraMotion = false;
+        closeOnClickedOutside = false;
+    }
+
+    public override Vector2 InitialSize => new(Math.Min(1100f, UI.screenWidth - 40f), Math.Min(580f, UI.screenHeight * 0.72f));
+
+    public static void OpenOrFocus()
+    {
+        if (Find.WindowStack.WindowOfType<Dialog_AssignedWeapons>() is { } existing)
+        {
+            existing.Close();
+            return;
+        }
+        Find.WindowStack.Add(new Dialog_AssignedWeapons());
+    }
 
     public override void PostOpen()
     {
@@ -34,21 +53,28 @@ public sealed class MainTabWindow_OptimalWeapons : MainTabWindow
 
     public override void DoWindowContents(Rect inRect)
     {
-        if (Find.CurrentMap is not { } map || map.GetComponent<OptimalWeaponsMapComponent>() is not { } component)
-        {
-            shownMap = null;
-            Widgets.Label(inRect, "Open a colony map to review weapon assignments.");
-            return;
-        }
-
         var font = Text.Font;
         var anchor = Text.Anchor;
         try
         {
+            Text.Font = GameFont.Medium;
+            Text.Anchor = TextAnchor.MiddleLeft;
+            Widgets.Label(new Rect(inRect.x, inRect.y, 260f, 32f), "Assigned Weapons");
+
             Text.Font = GameFont.Small;
             Text.Anchor = TextAnchor.UpperLeft;
-            var recalculate = new Rect(inRect.xMax - 130f, inRect.y, 130f, 30f);
-            bool refresh = Widgets.ButtonText(recalculate, "Recalculate");
+
+            if (Find.CurrentMap is not { } map || map.GetComponent<OptimalWeaponsMapComponent>() is not { } component)
+            {
+                shownMap = null;
+                Widgets.Label(new Rect(inRect.x, inRect.y + 42f, inRect.width, 30f), "Open a colony map to review weapon assignments.");
+                return;
+            }
+
+            var recalculateRect = new Rect(inRect.xMax - 125f, inRect.y + 1f, 125f, 30f);
+            var equipAllRect = new Rect(recalculateRect.x - 135f, inRect.y + 1f, 125f, 30f);
+
+            bool refresh = Widgets.ButtonText(recalculateRect, "Recalculate");
             if (shownMap != map)
             {
                 shownMap = map;
@@ -58,7 +84,11 @@ public sealed class MainTabWindow_OptimalWeapons : MainTabWindow
             if (refresh)
                 component.Recalculate();
 
-            var table = new Rect(inRect.x, inRect.y + 38f, inRect.width, inRect.height - 38f);
+            if (Widgets.ButtonText(equipAllRect, "Equip All"))
+                HandleEquipAll(component);
+            TooltipHandler.TipRegion(equipAllRect, "Immediately order all eligible colonists to grab their assigned weapons (skips drafted, tending, rescuing, and firefighting colonists).");
+
+            var table = new Rect(inRect.x, inRect.y + 42f, inRect.width, inRect.height - 42f);
             DrawTable(table, map, component);
         }
         finally
@@ -66,6 +96,19 @@ public sealed class MainTabWindow_OptimalWeapons : MainTabWindow
             Text.Font = font;
             Text.Anchor = anchor;
         }
+    }
+
+    private static void HandleEquipAll(OptimalWeaponsMapComponent component)
+    {
+        var result = component.PrioritizeEquipAll();
+        string message = result.OrderedCount > 0
+            ? result.SkippedCount > 0
+                ? $"Ordered {result.OrderedCount} colonist(s) to equip assigned weapons ({result.SkippedCount} skipped: drafted or busy)."
+                : $"Ordered {result.OrderedCount} colonist(s) to equip assigned weapons."
+            : result.SkippedCount > 0
+                ? $"No colonists could be ordered right now ({result.SkippedCount} skipped: drafted or busy)."
+                : "All eligible colonists already have their assigned weapons.";
+        Messages.Message(message, MessageTypeDefOf.NeutralEvent, historical: false);
     }
 
     private void DrawTable(Rect table, Map map, OptimalWeaponsMapComponent component)
@@ -106,6 +149,7 @@ public sealed class MainTabWindow_OptimalWeapons : MainTabWindow
         Widgets.Label(row.Role, "Role / Reason");
         Widgets.Label(row.Weapons, "Current → Target");
         Widgets.Label(row.Override, "Override");
+        Widgets.Label(row.Action, "Action");
     }
 
     private static void DrawPawnRow(RowColumns row, Pawn pawn, PawnSnapshot snapshot, OptimalWeaponsMapComponent component)
@@ -140,6 +184,22 @@ public sealed class MainTabWindow_OptimalWeapons : MainTabWindow
         var value = store?.GetRoleOverride(snapshot.PawnId) ?? snapshot.RoleOverride;
         if (Widgets.ButtonText(overrideButton, GenText.SplitCamelCase(value.ToString()), active: store != null) && store != null)
             OpenOverridePicker(pawn, component);
+
+        var equipButton = row.Action;
+        equipButton.height = 30f;
+        bool canShowEquip = assignment is { TargetWeaponId: not null }
+            && (assignment.NeedsChange || assignment.Status == WeaponAssignmentStatus.SuppressedByCooldown)
+            && EquipGuard.CanUrgentlyEquipPawn(pawn, isSinglePawnCommand: true);
+        if (Widgets.ButtonText(equipButton, "Equip", active: canShowEquip) && canShowEquip)
+        {
+            if (component.PrioritizeEquipPawn(pawn))
+                Messages.Message($"Ordered {pawn.LabelShortCap} to equip assigned weapon.", pawn, MessageTypeDefOf.NeutralEvent, historical: false);
+            else
+                Messages.Message($"Could not order {pawn.LabelShortCap} to equip right now (weapon unavailable or blocked).", pawn, MessageTypeDefOf.RejectInput, historical: false);
+        }
+        TooltipHandler.TipRegion(equipButton, canShowEquip
+            ? $"Immediately prioritize equipping {target} for {snapshot.Name}."
+            : "No actionable weapon change available for this colonist.");
     }
 
     private static void OpenOverridePicker(Pawn pawn, OptimalWeaponsMapComponent component)
@@ -164,11 +224,12 @@ public sealed class MainTabWindow_OptimalWeapons : MainTabWindow
     private readonly record struct RowColumns(float X, float Y, float Width, float Height)
     {
         public Rect Bounds => new(X, Y, Width, Height);
-        public Rect Name => Cell(0f, 0.19f);
-        public Rect Skills => Cell(0.19f, 0.17f);
-        public Rect Role => Cell(0.36f, 0.23f);
-        public Rect Weapons => Cell(0.59f, 0.27f);
-        public Rect Override => Cell(0.86f, 0.14f);
+        public Rect Name => Cell(0f, 0.17f);
+        public Rect Skills => Cell(0.17f, 0.14f);
+        public Rect Role => Cell(0.31f, 0.21f);
+        public Rect Weapons => Cell(0.52f, 0.25f);
+        public Rect Override => Cell(0.77f, 0.13f);
+        public Rect Action => Cell(0.90f, 0.10f);
 
         private Rect Cell(float start, float fraction) => new(X + Width * start, Y + 3f, Width * fraction - 6f, Height - 3f);
     }

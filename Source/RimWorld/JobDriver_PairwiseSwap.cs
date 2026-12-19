@@ -193,6 +193,6 @@ internal static class WeaponSwapJob
     internal static bool CanContinue(Pawn pawn, Map map, int startTick) =>
         EquipGuard.IsAvailable(pawn) && pawn.Map == map && !pawn.Drafted && !pawn.InMentalState
         && pawn.mindState.lastHarmTick < startTick && pawn.mindState.lastMeleeThreatHarmTick < startTick
-        && !EquipGuard.HasPlayerOrder(pawn)
+        && !EquipGuard.HasExternalPlayerOrder(pawn)
         && !EquipGuard.IsEmergencyOrCombat(pawn, walkingToBed: pawn.pather?.Moving == true, allowCurrentSwap: true);
 }

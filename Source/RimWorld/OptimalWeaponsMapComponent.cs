@@ -60,12 +60,57 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
         }
     }
 
-    internal void Recalculate()
+    internal void Recalculate(bool ignoreCooldown = false)
     {
         int tick = Find.TickManager.TicksGame;
-        Evaluate(tick);
+        Evaluate(tick, ignoreCooldown);
         lastEvaluationTick = tick;
         dirty = false;
+    }
+
+    internal bool PrioritizeEquipPawn(Pawn pawn)
+    {
+        Recalculate(ignoreCooldown: true);
+        var config = (OptimalWeaponsMod.Settings?.ToDomainConfig() ?? AssignmentConfig.Defaults) with { SwapCooldownTicks = 0 };
+        int pawnId = pawn.thingIDNumber;
+        for (int i = 0; i < LatestActions.Count; i++)
+        {
+            var action = LatestActions[i];
+            if (action.PrimaryPawnId == pawnId
+                || (action.Kind == SwapActionKind.PairwiseSwap && action.SecondaryPawnId == pawnId))
+            {
+                return equipExecutor.TryExecuteUrgentAction(
+                    map, config, action, scannedPawns, WeaponLookup, assignmentsByPawn, isSinglePawnCommand: true);
+            }
+        }
+        return false;
+    }
+
+    internal UrgentRearmResult PrioritizeEquipAll()
+    {
+        Recalculate(ignoreCooldown: true);
+        var config = (OptimalWeaponsMod.Settings?.ToDomainConfig() ?? AssignmentConfig.Defaults) with { SwapCooldownTicks = 0 };
+        var snapshotsById = new Dictionary<int, PawnSnapshot>(LatestPawns.Count);
+        for (int i = 0; i < LatestPawns.Count; i++)
+            snapshotsById[LatestPawns[i].PawnId] = LatestPawns[i];
+
+        var prioritized = UrgentEquipPolicy.PrioritizeForUrgentRearm(LatestActions, snapshotsById);
+        int ordered = 0;
+        int skipped = 0;
+        for (int i = 0; i < prioritized.Count; i++)
+        {
+            var action = prioritized[i];
+            if (equipExecutor.TryExecuteUrgentAction(
+                map, config, action, scannedPawns, WeaponLookup, assignmentsByPawn, isSinglePawnCommand: false))
+            {
+                ordered += action.Kind == SwapActionKind.PairwiseSwap ? 2 : 1;
+            }
+            else
+            {
+                skipped += action.Kind == SwapActionKind.PairwiseSwap ? 2 : 1;
+            }
+        }
+        return new UrgentRearmResult(ordered, skipped);
     }
 
     internal Pawn? GetScannedPawn(int pawnId) => scannedPawns.GetValueOrDefault(pawnId);
@@ -109,10 +154,12 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
         }
     }
 
-    private void Evaluate(int tick)
+    private void Evaluate(int tick, bool ignoreCooldown = false)
     {
         var settings = OptimalWeaponsMod.Settings;
         var config = settings?.ToDomainConfig() ?? AssignmentConfig.Defaults;
+        if (ignoreCooldown)
+            config = config with { SwapCooldownTicks = 0 };
         var store = OptimalWeaponsGameComponent.Current;
         var pawns = new List<PawnSnapshot>();
         List<PawnSnapshot>? excludedLodgers = null;
@@ -256,3 +303,5 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
         }
     }
 }
+
+internal readonly record struct UrgentRearmResult(int OrderedCount, int SkippedCount);
