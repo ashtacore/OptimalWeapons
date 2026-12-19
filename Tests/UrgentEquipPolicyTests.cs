@@ -57,7 +57,7 @@ internal static class UrgentEquipPolicyTests
         Equal(4, ordered[3].PrimaryPawnId, "Armed pairwise swap runs last");
     }
 
-    internal static void UrgentPlannerPrioritizesUnarmedInventoryPickupOverHolderShelfUpgrade()
+    internal static void UrgentPlannerReservesSharedHolderAccordingToEquipMode()
     {
         PawnSnapshot[] pawns =
         [
@@ -76,13 +76,46 @@ internal static class UrgentEquipPolicyTests
             new(2, WeaponKind.Melee, 102, 5f, null, 0f, WeaponAssignmentStatus.EquipUnarmed),
         ];
 
-        var urgent = SwapPlanner.PlanNextActions(pawns, weapons, assignments, AssignmentConfig.Defaults, prioritizeUnarmedFirst: true);
+        var equipAll = SwapPlanner.PlanNextActions(pawns, weapons, assignments, AssignmentConfig.Defaults,
+            prioritizeUnarmedFirst: true, prioritizedPawnId: null);
+        var equipHolder = SwapPlanner.PlanNextActions(pawns, weapons, assignments, AssignmentConfig.Defaults,
+            prioritizeUnarmedFirst: true, prioritizedPawnId: 1);
         var ordinary = SwapPlanner.PlanNextActions(pawns, weapons, assignments, AssignmentConfig.Defaults, prioritizeUnarmedFirst: false);
 
-        Equal(new SwapAction(SwapActionKind.EquipFromInventory, 2, 102, 1), urgent.Single(),
-            "The urgent plan reserves the holder for the unarmed pawn's pickup");
+        Equal(new SwapAction(SwapActionKind.EquipFromInventory, 2, 102, 1), equipAll.Single(),
+            "Equip All reserves the holder for the unarmed pawn's pickup");
+        Equal(new SwapAction(SwapActionKind.EquipFromShelf, 1, 101), equipHolder.Single(),
+            "Single-pawn Equip reserves the selected holder for their own shelf upgrade");
         Equal(new SwapAction(SwapActionKind.EquipFromShelf, 1, 101), ordinary.Single(),
             "The normal plan reserves the holder for the shelf upgrade");
+    }
+
+    internal static void SinglePawnUrgentPlannerStartsUnbufferedCycleWithSelectedReceiver()
+    {
+        PawnSnapshot[] pawns =
+        [
+            new(1, "First pawn", EquippedWeaponId: 101, EquippedWeaponKind: WeaponKind.Melee),
+            new(2, "Second pawn", EquippedWeaponId: 102, EquippedWeaponKind: WeaponKind.Melee),
+            new(3, "Selected pawn", EquippedWeaponId: 103, EquippedWeaponKind: WeaponKind.Melee),
+        ];
+        WeaponSnapshot[] weapons =
+        [
+            new() { WeaponId = 101, Kind = WeaponKind.Melee, Location = WeaponLocationKind.Equipped, OwnerPawnId = 1, MeleeDps = 5 },
+            new() { WeaponId = 102, Kind = WeaponKind.Melee, Location = WeaponLocationKind.Equipped, OwnerPawnId = 2, MeleeDps = 5 },
+            new() { WeaponId = 103, Kind = WeaponKind.Melee, Location = WeaponLocationKind.Equipped, OwnerPawnId = 3, MeleeDps = 5 },
+        ];
+        WeaponAssignment[] assignments =
+        [
+            new(1, WeaponKind.Melee, 102, 10f, 101, 5f, WeaponAssignmentStatus.Upgrade),
+            new(2, WeaponKind.Melee, 103, 10f, 102, 5f, WeaponAssignmentStatus.Upgrade),
+            new(3, WeaponKind.Melee, 101, 10f, 103, 5f, WeaponAssignmentStatus.Upgrade),
+        ];
+
+        var equipSelected = SwapPlanner.PlanNextActions(pawns, weapons, assignments, AssignmentConfig.Defaults,
+            prioritizeUnarmedFirst: true, prioritizedPawnId: 3);
+
+        Equal(new SwapAction(SwapActionKind.PairwiseSwap, 3, 101, 1, 103), equipSelected.Single(),
+            "The selected pawn receives their target weapon in the first pairwise exchange");
     }
 
     internal static void CooldownFreeMatchingRevealsMutualSwapForCoolingShooters()

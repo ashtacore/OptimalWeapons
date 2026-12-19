@@ -10,7 +10,8 @@ public static class SwapPlanner
         IReadOnlyList<WeaponSnapshot> weapons,
         IReadOnlyList<WeaponAssignment> assignments,
         AssignmentConfig config,
-        bool prioritizeUnarmedFirst = false)
+        bool prioritizeUnarmedFirst = false,
+        int? prioritizedPawnId = null)
     {
         config = config.Normalized();
         var pawnsById = pawns.ToDictionary(pawn => pawn.PawnId);
@@ -46,8 +47,9 @@ public static class SwapPlanner
             }
         }
 
-        IEnumerable<SwapAction> orderedPickups = prioritizeUnarmedFirst
-            ? UrgentEquipPolicy.PrioritizeForUrgentRearm(pickups, pawnsById)
+        bool useUrgentOrder = prioritizeUnarmedFirst || prioritizedPawnId.HasValue;
+        IEnumerable<SwapAction> orderedPickups = useUrgentOrder
+            ? UrgentEquipPolicy.PrioritizeForUrgentRearm(pickups, pawnsById, prioritizedPawnId)
             : InActionOrder(pickups);
         foreach (var pickup in orderedPickups)
         {
@@ -101,7 +103,11 @@ public static class SwapPlanner
                     continue;
                 }
 
-                foreach (int receiverId in cycle)
+                IEnumerable<int> receivers = prioritizedPawnId is int selectedId && cycle.Contains(selectedId)
+                    ? cycle.OrderByDescending(receiverId => receiverId == selectedId)
+                        .ThenByDescending(receiverId => holders[receiverId] == selectedId)
+                    : cycle;
+                foreach (int receiverId in receivers)
                 {
                     int giverId = holders[receiverId];
                     var receiver = pawnsById[receiverId];
@@ -119,8 +125,8 @@ public static class SwapPlanner
             }
         }
 
-        return prioritizeUnarmedFirst
-            ? UrgentEquipPolicy.PrioritizeForUrgentRearm(actions, pawnsById)
+        return useUrgentOrder
+            ? UrgentEquipPolicy.PrioritizeForUrgentRearm(actions, pawnsById, prioritizedPawnId)
             : System.Array.AsReadOnly(InActionOrder(actions).ToArray());
 
         void AddAction(SwapAction action)

@@ -350,38 +350,67 @@ public sealed class JobDriver_UrgentEquip : JobDriver
     public override bool TryMakePreToilReservations(bool errorOnFailed) =>
         pawn.Reserve(job.targetA, job, errorOnFailed: errorOnFailed);
 
-    private bool IsValidUrgentTarget() =>
+    private bool CanContinueUrgentTravel() =>
         pawn.Map is { } map && job.targetA.Thing is ThingWithComps { Destroyed: false } weapon
         && WeaponFilter.IsSpawnedAndAllowed(weapon, map)
         && !weapon.Position.IsForbidden(pawn) && !weapon.IsForbidden(pawn)
         && EquipGuard.IsAvailable(pawn) && !pawn.Drafted && !pawn.InMentalState
         && !EquipGuard.HasExternalPlayerOrder(pawn)
-        && WeaponEquipExecutor.CanEquip(pawn, weapon, OptimalWeaponsMod.Settings?.ToDomainConfig() ?? AssignmentConfig.Defaults);
+        && OptimalWeaponsGameComponent.Current?.GetRoleOverride(pawn.thingIDNumber)
+            is not (PawnRoleOverride.Ignore or PawnRoleOverride.LockCurrent);
+
+    private bool CanFinishUrgentEquip(out ThingWithComps weapon)
+    {
+        weapon = (job.targetA.Thing as ThingWithComps)!;
+        return CanContinueUrgentTravel()
+            && WeaponEquipExecutor.CanEquip(pawn, weapon, OptimalWeaponsMod.Settings?.ToDomainConfig() ?? AssignmentConfig.Defaults);
+    }
 
     protected override IEnumerable<Toil> MakeNewToils()
     {
         this.FailOnDestroyedOrNull(TargetIndex.A);
         this.FailOnBurningImmobile(TargetIndex.A);
-        this.FailOn(() => !IsValidUrgentTarget());
+        this.FailOn(() => !CanContinueUrgentTravel());
 
         yield return Toils_Goto.GotoThing(TargetIndex.A, PathEndMode.ClosestTouch);
         yield return Toils_General.Do(() =>
         {
-            if (!IsValidUrgentTarget() || job.targetA.Thing is not ThingWithComps weapon)
+            if (!CanFinishUrgentEquip(out var weapon))
             {
                 EndJobWith(JobCondition.Incompletable);
                 return;
             }
 
-            var toEquip = weapon;
-            if (weapon.def.stackLimit > 1 && weapon.stackCount > 1)
-                toEquip = (ThingWithComps)weapon.SplitOff(1);
-            else
+            Map map = pawn.Map;
+            IntVec3 sourceCell = weapon.Position;
+            bool splitFromStack = weapon.def.stackLimit > 1 && weapon.stackCount > 1;
+            var toEquip = splitFromStack ? (ThingWithComps)weapon.SplitOff(1) : weapon;
+            if (!splitFromStack)
                 weapon.DeSpawn();
 
-            pawn.equipment.MakeRoomFor(toEquip);
-            pawn.equipment.AddEquipment(toEquip);
-            if (pawn.equipment?.Primary != toEquip)
+            bool equipped = false;
+            try
+            {
+                pawn.equipment.MakeRoomFor(toEquip);
+                if (pawn.equipment.Primary == null)
+                    pawn.equipment.AddEquipment(toEquip);
+                equipped = pawn.equipment?.Primary == toEquip;
+            }
+            finally
+            {
+                if (!equipped && toEquip is { Destroyed: false, Spawned: false, ParentHolder: null })
+                {
+                    bool absorbed = splitFromStack && !weapon.Destroyed && weapon.Spawned
+                        && weapon.TryAbsorbStack(toEquip, respectStackLimit: true);
+                    if (!absorbed && !GenPlace.TryPlaceThing(toEquip, sourceCell, map, ThingPlaceMode.Near))
+                        pawn.inventory?.innerContainer.TryAdd(toEquip, canMergeWithExistingStacks: false);
+
+                    if (toEquip is { Destroyed: false, Spawned: false, ParentHolder: null })
+                        Log.Error($"[OptimalWeapons] Could not return {toEquip} near {sourceCell} or to {pawn}'s inventory after urgent equip failed.");
+                }
+            }
+
+            if (!equipped)
             {
                 EndJobWith(JobCondition.Incompletable);
                 return;

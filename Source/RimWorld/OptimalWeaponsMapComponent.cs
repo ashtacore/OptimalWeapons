@@ -72,8 +72,8 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
 
     internal bool PrioritizeEquipPawn(Pawn pawn)
     {
-        var urgentPlan = EvaluateUrgentPlan(Find.TickManager.TicksGame);
         int pawnId = pawn.thingIDNumber;
+        var urgentPlan = EvaluateUrgentPlan(Find.TickManager.TicksGame, prioritizedPawnId: pawnId);
         foreach (var action in urgentPlan.Actions)
         {
             if (action.PrimaryPawnId == pawnId
@@ -191,13 +191,14 @@ public sealed class OptimalWeaponsMapComponent : MapComponent
             Log.Message($"[OptimalWeapons] Scanned {scan.Pawns.Count} pawns and {scan.Weapons.Count} weapons on map {map.uniqueID}. Planned {actions.Count} actions.");
     }
 
-    private UrgentPlan EvaluateUrgentPlan(int tick)
+    private UrgentPlan EvaluateUrgentPlan(int tick, int? prioritizedPawnId = null)
     {
         var config = OptimalWeaponsMod.Settings?.ToDomainConfig() ?? AssignmentConfig.Defaults;
         var urgentConfig = config with { SwapCooldownTicks = 0 };
         var scan = ScanMap(urgentConfig, tick);
         var assignments = WeaponMatcher.MatchWeapons(scan.Pawns, scan.Weapons, urgentConfig, tick);
-        var actions = SwapPlanner.PlanNextActions(scan.Pawns, scan.Weapons, assignments, urgentConfig, prioritizeUnarmedFirst: true);
+        var actions = SwapPlanner.PlanNextActions(scan.Pawns, scan.Weapons, assignments, urgentConfig,
+            prioritizeUnarmedFirst: true, prioritizedPawnId: prioritizedPawnId);
         return new(urgentConfig, scan, assignments.ToDictionary(assignment => assignment.PawnId), actions);
     }
 
