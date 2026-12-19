@@ -315,21 +315,37 @@ internal sealed class WeaponEquipExecutor
         if (source.innerContainer.Take(weapon, 1) is not ThingWithComps replacement)
             return false;
 
-        var equipment = pawn.equipment;
-        if (equipment.Primary is { } old
-            && (pawn.inventory == null || !equipment.TryTransferEquipmentToContainer(old, pawn.inventory.innerContainer))
-            && !equipment.TryDropEquipment(old, out _, pawn.Position, forbid: false))
+        bool equipped = false;
+        try
         {
-            if (!source.innerContainer.TryAdd(replacement)
-                && !GenPlace.TryPlaceThing(replacement, source.pawn.Position, source.pawn.Map, ThingPlaceMode.Near))
+            var equipment = pawn.equipment;
+            if (equipment.Primary is { } old
+                && (pawn.inventory == null || !equipment.TryTransferEquipmentToContainer(old, pawn.inventory.innerContainer))
+                && !equipment.TryDropEquipment(old, out _, pawn.Position, forbid: false))
             {
-                Log.Error($"[OptimalWeapons] Could not return {replacement} to {source.pawn}'s inventory or place it nearby.");
+                return false;
             }
-            return false;
+
+            if (equipment.Primary == null)
+                equipment.AddEquipment(replacement);
+            equipped = equipment.Primary == replacement;
+            return equipped;
+        }
+        finally
+        {
+            if (!equipped && IsDetached() && !source.innerContainer.TryAdd(replacement) && IsDetached()
+                && !(source.pawn.Map is { } sourceMap
+                    && GenPlace.TryPlaceThing(replacement, source.pawn.Position, sourceMap, ThingPlaceMode.Near))
+                && IsDetached()
+                && !(pawn.Map is { } pawnMap
+                    && GenPlace.TryPlaceThing(replacement, pawn.Position, pawnMap, ThingPlaceMode.Near))
+                && IsDetached())
+            {
+                Log.Error($"[OptimalWeapons] Could not return {replacement} to {source.pawn}'s inventory or place it near {source.pawn} or {pawn}.");
+            }
         }
 
-        equipment.AddEquipment(replacement);
-        return equipment.Primary == replacement;
+        bool IsDetached() => replacement is { Destroyed: false, Spawned: false, ParentHolder: null };
     }
 }
 

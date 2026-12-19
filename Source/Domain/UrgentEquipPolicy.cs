@@ -22,12 +22,10 @@ public static class UrgentEquipPolicy
 
     public static IReadOnlyList<SwapAction> PrioritizeForUrgentRearm(
         IReadOnlyList<SwapAction> actions,
-        IReadOnlyDictionary<int, PawnSnapshot> pawnsById,
-        int? prioritizedPawnId = null)
+        IReadOnlyDictionary<int, PawnSnapshot> pawnsById)
     {
         return actions
-            .OrderByDescending(action => action.PrimaryPawnId == prioritizedPawnId)
-            .ThenByDescending(action => pawnsById.TryGetValue(action.PrimaryPawnId, out var pawn) && pawn.EquippedWeaponId == null)
+            .OrderByDescending(action => pawnsById.TryGetValue(action.PrimaryPawnId, out var pawn) && pawn.EquippedWeaponId == null)
             .ThenBy(action => (int)action.Kind)
             .ThenBy(action => action.PrimaryPawnId)
             .ThenBy(action => action.TargetWeaponId)

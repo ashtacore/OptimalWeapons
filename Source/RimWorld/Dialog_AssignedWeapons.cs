@@ -205,11 +205,11 @@ public sealed class Dialog_AssignedWeapons : Window
 
         var equipButton = row.Action;
         equipButton.height = 30f;
-        var urgentAssignment = component.GetUrgentAssignmentForPawn(snapshot.PawnId);
-        bool hasUrgentChange = urgentAssignment is { NeedsChange: true, TargetWeaponId: not null };
-        bool canShowEquip = hasUrgentChange && EquipGuard.CanUrgentlyEquipPawn(pawn);
-        string urgentTarget = urgentAssignment?.TargetWeaponId is int urgentId
-            && component.TryGetWeapon(urgentId, out var urgentWeapon) ? urgentWeapon.LabelCap.ToString() : "Unavailable";
+        var urgentAction = component.GetUrgentActionForPawn(snapshot.PawnId);
+        string? urgentTarget = urgentAction != null && component.TryGetWeapon(urgentAction.TargetWeaponId, out var urgentWeapon)
+            ? urgentWeapon.LabelCap.ToString()
+            : null;
+        bool canShowEquip = urgentTarget != null && EquipGuard.CanUrgentlyEquipPawn(pawn);
         if (Widgets.ButtonText(equipButton, "Equip", active: canShowEquip) && canShowEquip)
         {
             if (component.PrioritizeEquipPawn(pawn))
@@ -217,11 +217,11 @@ public sealed class Dialog_AssignedWeapons : Window
             else
                 Messages.Message($"Could not order {pawn.LabelShortCap} to equip right now (weapon unavailable or blocked).", pawn, MessageTypeDefOf.RejectInput, historical: false);
         }
-        string equipTip = hasUrgentChange
-            ? canShowEquip
+        string equipTip = urgentTarget == null
+            ? "No actionable weapon change available for this colonist."
+            : canShowEquip
                 ? $"Immediately prioritize equipping {urgentTarget} for {snapshot.Name}."
-                : $"Equipping {urgentTarget} is currently blocked for {snapshot.Name}."
-            : "No actionable weapon change available for this colonist.";
+                : $"Equipping {urgentTarget} is currently blocked for {snapshot.Name}.";
         TooltipHandler.TipRegion(equipButton, equipTip);
     }
 
